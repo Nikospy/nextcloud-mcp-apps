@@ -17,6 +17,8 @@ declare global {
       context: unknown[];
       displayModes: string[];
       toolCalls: { name: string; arguments: unknown }[];
+      /** What the server answered to each call, in the same order: its error flag and text. */
+      toolResults: { isError: boolean; text: string }[];
       sizes: number[];
       bridge?: AppBridge;
     };
@@ -30,7 +32,7 @@ const args = JSON.parse(q.get("args") ?? "{}");
 const theme = (q.get("theme") ?? "light") as "light" | "dark";
 const width = Number(q.get("width") ?? 760);
 
-window.__host = { ready: false, messages: [], links: [], context: [], displayModes: [], toolCalls: [], sizes: [] };
+window.__host = { ready: false, messages: [], links: [], context: [], displayModes: [], toolCalls: [], toolResults: [], sizes: [] };
 
 async function main() {
   const client = new Client({ name: "e2e-host", version: "1.0.0" });
@@ -92,7 +94,15 @@ async function main() {
   // Set after connect(): connect() installs automatic forwarding to the client, which this replaces.
   bridge.oncalltool = async (params) => {
     window.__host.toolCalls.push({ name: params.name, arguments: params.arguments });
-    return (await client.callTool(params)) as never;
+    try {
+      const result = (await client.callTool(params)) as { isError?: boolean; content?: { text?: string }[] };
+      window.__host.toolResults.push({ isError: result.isError === true, text: (result.content ?? []).map((c) => c.text ?? "").join("\n") });
+      return result as never;
+    } catch (err) {
+      // A call that did not come back is an answer too, for the tests.
+      window.__host.toolResults.push({ isError: true, text: `the call failed: ${String((err as Error)?.message ?? err)}` });
+      throw err;
+    }
   };
   await initialized;
 
