@@ -78,10 +78,10 @@ describe("the agenda", () => {
   it("summarizes for the model without the user having to read it back", async () => {
     const { summary } = await buildAgenda(ctxOf(seeded()));
     expect(summary).toContain("Agenda for Sat 5 Dec to Fri 11 Dec (Europe/Warsaw): 9 events, 2 reminders due, 1 overdue, 1 without a date.");
-    expect(summary).toContain("Overdue:\n  - Pay the invoice (Tasks), due Tue 1 Dec (4 days overdue)");
-    expect(summary).toContain("Sat 5 Dec (today):\n  - 09:00–09:15 Standup (Work)\n  - 13:00–14:00 Lunch with Ada (Personal), Bistro\n  - Due: Call the bank (Tasks), due Sat 5 Dec 14:00");
-    expect(summary).toContain("  - All day 9 Dec to 10 Dec: Off-site (Personal)");
-    expect(summary).toContain("(repeats: Every day, 3 times.)");
+    expect(summary).toContain("Overdue:\n  - Pay the invoice (Tasks), due Tue 1 Dec (4 days overdue) · uid:late");
+    expect(summary).toContain("Sat 5 Dec (today):\n  - 09:00–09:15 Standup (Work) · uid:standup\n  - 13:00–14:00 Lunch with Ada (Personal), Bistro · uid:lunch\n  - Due: Call the bank (Tasks), due Sat 5 Dec 14:00 · uid:today");
+    expect(summary).toContain("  - All day 9 Dec to 10 Dec: Off-site (Personal) · uid:offsite");
+    expect(summary).toContain("Yoga (Personal) · uid:yoga · occurrence:2026-12-07T18:00:00+01:00 · repeats: Every day, 3 times.");
     expect(summary).toContain("Do not repeat the lists back in full.");
   });
 
@@ -118,7 +118,12 @@ describe("the calendar", () => {
       ["Yoga", "2026-12-09"],
     ]);
     expect(summary).toContain("Week of 7 Dec to Sun 13 Dec (Europe/Warsaw): 4 days with events.");
-    expect(summary).toContain("Mon 7 Dec: 18:00 Yoga\nTue 8 Dec: 10:00 Quarterly review; 18:00 Yoga\nWed 9 Dec: all day Off-site; 18:00 Yoga\nThu 10 Dec: all day Off-site");
+    expect(summary).toContain(
+      "Mon 7 Dec: 18:00 Yoga [Personal] uid:yoga · occurrence:2026-12-07T18:00:00+01:00\n" +
+        "Tue 8 Dec: 10:00 Quarterly review [Personal] uid:review; 18:00 Yoga [Personal] uid:yoga · occurrence:2026-12-08T18:00:00+01:00\n" +
+        "Wed 9 Dec: all day Off-site [Personal] uid:offsite; 18:00 Yoga [Personal] uid:yoga · occurrence:2026-12-09T18:00:00+01:00\n" +
+        "Thu 10 Dec: all day Off-site [Personal] uid:offsite",
+    );
     expect(summary).toContain("a week grid");
   });
 
@@ -127,7 +132,7 @@ describe("the calendar", () => {
     // The grid runs from Monday 30 November; two more weeks on either side are loaded.
     expect(view).toMatchObject({ mode: "month", anchor: "2026-12-20", from: "2026-11-16", to: "2027-01-25" });
     expect(summary).toContain("December 2026 (Europe/Warsaw): 6 days with events.");
-    expect(summary).toContain("Sat 5 Dec: 09:00 Standup; 13:00 Lunch with Ada\nSun 6 Dec: all day Ada's birthday");
+    expect(summary).toContain("Sat 5 Dec: 09:00 Standup [Work] uid:standup; 13:00 Lunch with Ada [Personal] uid:lunch\nSun 6 Dec: all day Ada's birthday [Contact birthdays] uid:birthday");
     expect(summary).not.toContain("Long ago");
     expect(summary).toContain("a month grid");
   });
@@ -169,7 +174,7 @@ describe("the reminders", () => {
     ]);
     expect(view.reminders[0]).toMatchObject({ listId: "tasks", listTitle: "Tasks", priority: 1, completed: false, percent: 0 });
     expect(summary).toContain("Reminders (Europe/Warsaw), open: 5 shown; 1 overdue, 1 due today, 1 next 7 days, 1 later, 1 without a date.");
-    expect(summary).toContain("Overdue:\n  - Pay the invoice (Tasks), due Tue 1 Dec (4 days overdue)");
+    expect(summary).toContain("Overdue:\n  - Pay the invoice (Tasks), due Tue 1 Dec (4 days overdue) · uid:late");
     expect(summary).toContain("grouped by due date");
   });
 

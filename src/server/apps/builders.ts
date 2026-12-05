@@ -99,25 +99,33 @@ function list(lines: string[], max = 8): string {
   return shown.join("\n");
 }
 
-function eventLine(e: EventCard): string {
-  const calendar = e.calendarTitle ? ` (${e.calendarTitle})` : "";
-  if (e.allDay) {
-    const span = e.end !== e.start ? ` ${DAY_SHORT.format(atNoon(e.start))} to ${DAY_SHORT.format(atNoon(e.end))}` : "";
-    return `  - All day${span}: ${e.title}${calendar}`;
-  }
-  const where = e.location ? `, ${e.location}` : "";
-  const note = e.changed ? " (this happening was changed on its own)" : e.repeats ? ` (repeats: ${e.repeats})` : "";
-  return `  - ${timeOf(e.start)}–${timeOf(e.end)} ${e.title}${calendar}${where}${note}`;
+/** How the model names an item: its uid everywhere, and for a happening of a series the occurrence. */
+function refOf(e: EventCard): string {
+  return ` · uid:${e.uid}${e.occurrence ? ` · occurrence:${e.occurrence}` : ""}`;
 }
 
-/** "Pay the invoice (Tasks), due Tue 1 Dec (4 days overdue)". */
+function eventLine(e: EventCard): string {
+  if (e.allDay) {
+    const span = e.end !== e.start ? ` ${DAY_SHORT.format(atNoon(e.start))} to ${DAY_SHORT.format(atNoon(e.end))}` : "";
+    return `  - All day${span}: ${e.title} (${e.calendarTitle})${refOf(e)}`;
+  }
+  const where = e.location ? `, ${e.location}` : "";
+  const note = e.changed ? " · this happening was changed on its own" : e.repeats ? ` · repeats: ${e.repeats}` : "";
+  return `  - ${timeOf(e.start)}–${timeOf(e.end)} ${e.title} (${e.calendarTitle})${where}${refOf(e)}${note}`;
+}
+
+/** "Pay the invoice (Tasks), due Tue 1 Dec (4 days overdue) · uid:late". */
 function reminderText(r: ReminderCard, today: string, now: number, tz: string): string {
   const listName = r.listTitle ? ` (${r.listTitle})` : "";
-  if (!r.due) return `${r.title}${listName}, no due date`;
-  const late = !r.completed && dueGroup(r.due, now, tz) === "overdue";
-  if (!late) return `${r.title}${listName}, due ${dueLabel(r.due, today)}`;
-  const days = daysLate(r.due, today, tz);
-  return `${r.title}${listName}, due ${dueLabel(r.due, today)} (${days} day${days === 1 ? "" : "s"} overdue)`;
+  let text = `${r.title}${listName}, no due date`;
+  if (r.due) {
+    text = `${r.title}${listName}, due ${dueLabel(r.due, today)}`;
+    if (!r.completed && dueGroup(r.due, now, tz) === "overdue") {
+      const days = daysLate(r.due, today, tz);
+      text += ` (${days} day${days === 1 ? "" : "s"} overdue)`;
+    }
+  }
+  return `${text} · uid:${r.uid}`;
 }
 
 // ---------------------------------------------------------------- events
@@ -274,13 +282,15 @@ export async function buildCalendar(ctx: ToolContext, args: CalendarArgs = {}): 
   const dayLines: string[] = [];
   for (let d = shownFrom; d <= shownTo; d = addDays(d, 1)) {
     const items = perDay.get(d);
-    if (items?.length) dayLines.push(`${dayLabel(d, base.today)}: ${items.map((e) => (e.allDay ? `all day ${e.title}` : `${timeOf(e.start)} ${e.title}`)).join("; ")}`);
+    if (items?.length) {
+      dayLines.push(`${dayLabel(d, base.today)}: ${items.map((e) => (e.allDay ? `all day ${e.title}` : `${timeOf(e.start)} ${e.title}`) + ` [${e.calendarTitle ?? e.calendarId}] ${refOf(e).slice(3)}`).join("; ")}`);
+    }
   }
   const count = perDay.size;
   const summary = [
     `${title} (${tz}): ${count} day${count === 1 ? "" : "s"} with events${only ? ` in ${only.title}` : ""}.`,
     ...(dayLines.length ? [list(dayLines, week ? 7 : 14)] : ["Nothing is on the calendar in this range."]),
-    `The user sees ${week ? "a week grid" : "a month grid"} and can drag events to move them. Do not repeat the list back in full.`,
+    `The user sees ${week ? "a week grid" : "a month grid"} and can drag events to move them. Do not repeat the list back in full. To change an event call nextcloud_update_event with its uid and, for one happening of a series, its occurrence.`,
   ].join("\n\n");
   return { view, summary };
 }
