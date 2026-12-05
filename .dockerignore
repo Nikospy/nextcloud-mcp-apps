@@ -1,0 +1,8 @@
+node_modules
+dist
+tests
+docs
+scripts
+test-results
+.git
+.env*

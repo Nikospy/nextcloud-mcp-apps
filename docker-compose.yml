@@ -1,0 +1,24 @@
+services:
+  nextcloud-mcp:
+    build: .
+    image: nextcloud-mcp-apps
+    restart: unless-stopped
+    ports:
+      # Loopback only: put a reverse proxy or tunnel with HTTPS in front.
+      - "127.0.0.1:${MCP_PORT:-3000}:3000"
+    env_file: .env
+    volumes:
+      # OAuth clients, grants and the generated encryption key.
+      - mcp-data:/data
+    environment:
+      TRANSPORT: http
+      HOST: 0.0.0.0
+      PORT: 3000
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+
+volumes:
+  mcp-data:
