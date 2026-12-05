@@ -33,7 +33,7 @@
     "dev": "tsx watch src/server/cli.ts",
     "dev:ui": "vite build --watch",
     "start": "node dist/server/cli.js",
-    "typecheck": "tsc -p tsconfig.server.json --noEmit && tsc -p tsconfig.ui.json",
+    "typecheck": "tsc -p tsconfig.server.json --noEmit && tsc -p tsconfig.ui.json && tsc -p tsconfig.scripts.json && tsc -p tsconfig.tests.json",
     "test": "vitest run",
     "test:watch": "vitest",
     "seed:demo": "tsx scripts/seed-demo.ts",

@@ -83,7 +83,17 @@ export async function startHttp(config: Config, shared: ToolContext | undefined)
   const handle = async (req: Request, res: Response) => {
     const server = createServer(res.locals.ctx as ToolContext, html);
     const transport = new NodeStreamableHTTPServerTransport({ sessionIdGenerator: undefined });
+    const started = Date.now();
+    const rpc = (req.body ?? {}) as { method?: string; params?: { name?: string } };
+    const what = rpc.params?.name ?? rpc.method ?? "request";
+    let answered = false;
+    res.on("finish", () => {
+      answered = true;
+      logger.debug("MCP request answered", { what, status: res.statusCode, ms: Date.now() - started });
+    });
     res.on("close", () => {
+      // A client that gave up says so only by closing: that is the first sign of a stalled answer.
+      if (!answered) logger.warn("MCP request closed before it was answered", { what, ms: Date.now() - started });
       void transport.close();
       void server.close();
     });

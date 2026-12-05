@@ -27,7 +27,7 @@ await page.getByText("Grant access", { exact: true }).click({ timeout: 15000 });
 let creds: { server: string; loginName: string; appPassword: string } | undefined;
 for (let i = 0; i < 20 && !creds; i++) {
   const r = await fetch(start.poll.endpoint, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ token: start.poll.token }) });
-  if (r.status === 200) creds = await r.json();
+  if (r.status === 200) creds = (await r.json()) as typeof creds;
   else await new Promise((res) => setTimeout(res, 1000));
 }
 await browser.close();

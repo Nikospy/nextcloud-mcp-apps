@@ -102,7 +102,7 @@ export interface EventInput {
   location?: string | null;
   url?: string | null;
   start: TimeValue;
-  /** Default: one day for an all-day event, one hour otherwise. */
+  /** Exclusive, as in iCalendar: for an all-day event the day after its last one. Default: one day, or one hour. */
   end?: TimeValue;
   /** An RRULE value such as "FREQ=WEEKLY;BYDAY=MO,WE". Null or "" turns repetition off. */
   rrule?: string | null;

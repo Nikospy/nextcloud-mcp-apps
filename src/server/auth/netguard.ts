@@ -93,4 +93,4 @@ export const publicFetch: typeof fetch = (async (input: string | URL | Request, 
     if (cause instanceof BlockedAddressError) throw cause;
     throw err;
   }
-}) as typeof fetch;
+}) as unknown as typeof fetch;

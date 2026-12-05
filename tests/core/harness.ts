@@ -90,7 +90,7 @@ export function captureTools(client: NextcloudClient, config: Config) {
     const tool = tools.get(name);
     if (!tool) throw new Error(`tool not registered: ${name}`);
     const parsed = tool.config.inputSchema.parse(args);
-    const result = await tool.cb(parsed, {});
+    const result = await tool.cb(parsed as Record<string, unknown>, {});
     const text = (result.content[0] as { text: string }).text;
     let json: Record<string, any>;
     try {

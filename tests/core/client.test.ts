@@ -67,7 +67,10 @@ describe("reminders over CalDAV", () => {
   it("updates with the change it was told about, guarded by the version it read", async () => {
     const { client, calls } = nextcloud();
     await client.createReminder("tasks", { ...dueInput, alarms: [{ minutesBefore: 15 }] }, "agent101-abc");
+    const readsBefore = calls.filter((c) => c.method === "GET").length;
     const updated = await client.updateReminder("tasks", "agent101-abc", { completed: true });
+    // Reading it once to change it, and once to tell what it is now: no request twice.
+    expect(calls.filter((c) => c.method === "GET").length - readsBefore).toBe(2);
     const body = calls.filter((c) => c.method === "PUT")[1];
     expect(body.headers["if-match"]).toBe('"e1"');
     expect(prop(body.body!, "STATUS")).toBe("STATUS:COMPLETED");

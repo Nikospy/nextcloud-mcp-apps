@@ -14,6 +14,7 @@
  */
 import { randomBytes } from "node:crypto";
 import { toCalDavUtc } from "../domain/dates.js";
+import { logger } from "../logger.js";
 import { VERSION } from "../version.js";
 import {
   attribute,
@@ -135,6 +136,7 @@ export class NextcloudClient {
       let status = 0;
       let text = "";
       let etag: string | null = null;
+      const started = Date.now();
       try {
         const response = await fetchImpl(url, {
           method,
@@ -156,8 +158,13 @@ export class NextcloudClient {
           await delay(attempt);
           continue;
         }
+        // A request that took long is the first sign of a connection gone bad: say so.
+        logger.debug("Nextcloud request failed", { method, path, ms: Date.now() - started, code: error.code, attempt });
         throw error;
       }
+      const ms = Date.now() - started;
+      logger.debug("Nextcloud request", { method, path, status, ms });
+      if (ms > 2000) logger.warn("Nextcloud answered slowly", { method, path, status, ms });
       if (status >= 400 && !(options.allowStatus ?? []).includes(status)) {
         if (attempt < retries && status >= 502) {
           await delay(attempt);
@@ -354,8 +361,8 @@ export class NextcloudClient {
   }
 
   private async loadEvent(calendarId: string, uid: string): Promise<EventResource> {
-    const href = await this.locate(calendarId, uid, "VEVENT");
-    const reply = await this.dav("GET", href);
+    const { href, fetched } = await this.locate(calendarId, uid, "VEVENT");
+    const reply = fetched ?? (await this.dav("GET", href));
     return readEventResource({ calendarId, href, etag: unquote(reply.etag) }, reply.text);
   }
 
@@ -454,8 +461,8 @@ export class NextcloudClient {
   }
 
   private async loadTodo(listId: string, uid: string): Promise<TodoResource> {
-    const href = await this.locate(listId, uid, "VTODO");
-    const reply = await this.dav("GET", href);
+    const { href, fetched } = await this.locate(listId, uid, "VTODO");
+    const reply = fetched ?? (await this.dav("GET", href));
     return readTodoResource({ calendarId: listId, href, etag: unquote(reply.etag) }, reply.text);
   }
 
@@ -541,8 +548,11 @@ export class NextcloudClient {
     return parseMultiStatus(reply.text);
   }
 
-  /** Where an object lives: as remembered, else under its UID, else wherever another client put it. */
-  private async locate(calendarId: string, uid: string, component: "VEVENT" | "VTODO"): Promise<string> {
+  /**
+   * Where an object lives: as remembered, else under its UID, else wherever another client put it.
+   * `fetched` is the object itself when finding it meant reading it (the usual case).
+   */
+  private async locate(calendarId: string, uid: string, component: "VEVENT" | "VTODO"): Promise<{ href: string; fetched: DavReply | null }> {
     const key = `${calendarId}/${uid}`;
     const guess = `${await this.collectionPath(calendarId)}${encodeSegment(uid)}.ics`;
     const href = this.hrefs.get(key) ?? guess;
@@ -550,13 +560,14 @@ export class NextcloudClient {
     if (probe.status === 200 && this.uidOf(probe.text) === uid) {
       this.hrefs.set(key, href);
       this.owners.set(`${component}/${uid}`, calendarId);
-      return href;
+      return { href, fetched: probe };
     }
     const listed = (await this.report(calendarId, component)).find((r) => this.uidOf(r.text("calendar-data") ?? "") === uid);
     if (!listed) throw new NextcloudError(`There is no ${component === "VEVENT" ? "event" : "reminder"} with the UID "${uid}" in this ${component === "VEVENT" ? "calendar" : "list"}.`, "not_found");
-    this.hrefs.set(key, normalizeHref(listed.href));
+    const found = normalizeHref(listed.href);
+    this.hrefs.set(key, found);
     this.owners.set(`${component}/${uid}`, calendarId);
-    return normalizeHref(listed.href);
+    return { href: found, fetched: null };
   }
 
   private uidOf(data: string): string | null {
