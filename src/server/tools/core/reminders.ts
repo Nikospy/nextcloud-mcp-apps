@@ -1,9 +1,7 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/server";
 import type { ToolContext } from "../../context.js";
-import { addDays, dayIn, isDay } from "../../domain/dates.js";
-import { dueGroup } from "../../domain/schedule.js";
-import type { NcReminder, ReminderInput, ReminderPatch } from "../../nextcloud/types.js";
+import type { ReminderInput, ReminderPatch } from "../../nextcloud/types.js";
 import { fail, ok } from "../respond.js";
 import {
   alarmInputs,
@@ -17,7 +15,6 @@ import {
   dueCounts,
   guard,
   hasFields,
-  InputError,
   keySchema,
   parseTime,
   prioritySchema,
@@ -29,6 +26,7 @@ import {
   uidForKey,
   uidSchema,
 } from "./helpers.js";
+import { filterReminders } from "./reminderFilters.js";
 
 const READ = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false } as const;
 const WRITE = { readOnlyHint: false, destructiveHint: false, openWorldHint: false } as const;
@@ -72,41 +70,10 @@ Answers "what is overdue", "what do I have to do today" and finds one reminder (
         // The counts describe the lists as they are, whatever else is filtered.
         const byDue = dueCounts(all, at, tz);
 
-        const fromValue = from ? parseTime(from, tz, "from")! : null;
-        const toValue = to ? parseTime(to, tz, "to")! : null;
-        const dayOf = (v: { day: string } | { ms: number }) => ("day" in v ? v.day : dayIn(tz, new Date(v.ms)));
-        const length = days ?? 7;
-        const firstDay = fromValue ? dayOf(fromValue) : toValue ? addDays(dayOf(toValue), -(length - 1)) : null;
-        const lastDay = toValue ? dayOf(toValue) : firstDay ? addDays(firstDay, length - 1) : null;
-        if (firstDay && lastDay && lastDay < firstDay) throw new InputError("The window closes before it opens: `to` must be after `from`.", [dateHelp(tz)]);
-
-        const exact = priorityValue(priority);
-        const least = priorityValue(priority_at_least);
-        const tags = categories?.map((c) => c.trim().toLowerCase());
-        const q = search?.trim().toLowerCase();
-        // The day a due date falls on, for the window.
-        const dueDay = (due: string) => (isDay(due) ? due : dayIn(tz, new Date(due)));
-        const matches = (r: NcReminder) => {
-          // Without `status` only the open ones are wanted.
-          if ((status ?? "open") === "open" && r.status === "completed") return false;
-          if (status === "completed" && r.status !== "completed") return false;
-          if (r.due) {
-            const group = dueGroup(r.due, at, tz);
-            if (overdue === true && group !== "overdue") return false;
-            if (overdue === false && group === "overdue") return false;
-            if (firstDay && lastDay && (dueDay(r.due) < firstDay || dueDay(r.due) > lastDay)) return false;
-          } else if (overdue === true || firstDay) {
-            // Without a due date it is neither overdue nor inside a window.
-            return false;
-          }
-          if (exact !== undefined && r.priority !== exact) return false;
-          // The more important a reminder, the smaller its number.
-          if (least !== undefined && least > 0 && !(r.priority > 0 && r.priority <= least)) return false;
-          if (tags?.length && !r.categories.some((c) => tags.includes(c.trim().toLowerCase()))) return false;
-          if (q && ![r.title, r.description ?? ""].some((s) => s.toLowerCase().includes(q))) return false;
-          return true;
-        };
-        const hits = sortReminders(all.filter(matches), tz);
+        const hits = sortReminders(
+          filterReminders(all, { status, from, to, days, overdue, priority, priority_at_least, categories, search }, at, tz),
+          tz,
+        );
         const max = limit ?? 500;
         const shown = hits.slice(0, max);
 

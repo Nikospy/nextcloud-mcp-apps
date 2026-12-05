@@ -107,6 +107,8 @@ export const uidSchema = z.string().min(1).max(500).describe("The item's uid, as
 
 export const PRIORITY_NAMES = ["none", "low", "medium", "high"] as const;
 export type PriorityName = (typeof PRIORITY_NAMES)[number];
+/** Priority as the model sends it: a name, or iCalendar's number 0-9. */
+export type PriorityInput = PriorityName | number;
 
 /** Priority as a name, or iCalendar's number 0-9 (1 is the most important, 9 the least). */
 export const prioritySchema = z
@@ -229,7 +231,7 @@ export function rruleInput(rrule: string | undefined, repeat: RepeatInput | null
   return rrule.trim() || "";
 }
 
-export function priorityValue(priority: z.infer<typeof prioritySchema> | undefined): number | undefined {
+export function priorityValue(priority: PriorityInput | undefined): number | undefined {
   if (priority === undefined) return undefined;
   if (typeof priority === "number") return priority;
   return { none: 0, low: 9, medium: 5, high: 1 }[priority];

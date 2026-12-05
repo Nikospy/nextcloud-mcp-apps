@@ -13,6 +13,7 @@ import { NodeStreamableHTTPServerTransport } from "@modelcontextprotocol/node";
 import type { NextFunction, Request, Response } from "express";
 import type { Config } from "./config.js";
 import type { ToolContext } from "./context.js";
+import { loadUiHtml } from "./apps/register.js";
 import { logger } from "./logger.js";
 import { createServer } from "./server.js";
 import { VERSION } from "./version.js";
@@ -51,6 +52,9 @@ export async function startHttp(config: Config, shared: ToolContext | undefined)
     });
   }
 
+  // The view bundle is read once: every request builds a fresh server around it.
+  const html = loadUiHtml();
+
   app.get("/health", (_req: Request, res: Response) => {
     res.json({ status: "ok", name: "nextcloud-mcp-apps", version: VERSION });
   });
@@ -77,7 +81,7 @@ export async function startHttp(config: Config, shared: ToolContext | undefined)
   };
 
   const handle = async (req: Request, res: Response) => {
-    const server = createServer(res.locals.ctx as ToolContext);
+    const server = createServer(res.locals.ctx as ToolContext, html);
     const transport = new NodeStreamableHTTPServerTransport({ sessionIdGenerator: undefined });
     res.on("close", () => {
       void transport.close();

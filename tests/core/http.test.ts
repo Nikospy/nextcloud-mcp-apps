@@ -4,6 +4,7 @@ import type { Config } from "../../src/server/config.js";
 import type { ToolContext } from "../../src/server/context.js";
 import { startHttp } from "../../src/server/http.js";
 import { NextcloudClient } from "../../src/server/nextcloud/client.js";
+import { VIEW_TOOL_NAMES } from "../../src/server/apps/register.js";
 import { CORE_TOOL_NAMES } from "../../src/server/tools/core/index.js";
 import { testConfig } from "./harness.js";
 
@@ -26,6 +27,9 @@ async function start(over: Partial<Config> = {}, withAccount = true) {
   if (!address || typeof address === "string") throw new Error("no port");
   return `http://127.0.0.1:${address.port}`;
 }
+
+/** Every tool the server registers: the model's eleven, the three that open a view, and the view's own. */
+const ALL_TOOL_NAMES = [...CORE_TOOL_NAMES, ...VIEW_TOOL_NAMES, "nextcloud_ui_events"];
 
 /** The server answers stateless requests as JSON or as one SSE event; read the JSON-RPC body either way. */
 async function rpc(url: string, method: "initialize" | "tools/list", headers: Record<string, string> = {}) {
@@ -54,7 +58,7 @@ describe("HTTP transport", () => {
     expect((await rpc(`${url}/mcp`, "tools/list", { authorization: "Bearer wrong" })).status).toBe(401);
     const ok = await rpc(`${url}/mcp`, "tools/list", { authorization: "Bearer secret-token" });
     expect(ok.status).toBe(200);
-    expect((ok.body.result?.tools ?? []).map((t) => (t as { name: string }).name).sort()).toEqual([...CORE_TOOL_NAMES].sort());
+    expect((ok.body.result?.tools ?? []).map((t) => (t as { name: string }).name).sort()).toEqual([...ALL_TOOL_NAMES].sort());
   });
 
   it("serves clients that send a session id although it keeps no sessions", async () => {
@@ -66,7 +70,7 @@ describe("HTTP transport", () => {
     // The second request with the same (unknown) session id is still answered, not rejected.
     const list = await rpc(`${url}/mcp`, "tools/list", headers);
     expect(list.status).toBe(200);
-    expect(list.body.result?.tools?.length).toBe(CORE_TOOL_NAMES.length);
+    expect(list.body.result?.tools?.length).toBe(ALL_TOOL_NAMES.length);
   });
 
   it("refuses GET and DELETE on /mcp: there are no sessions to open or close", async () => {
