@@ -1,0 +1,297 @@
+{
+  "view": "reminders",
+  "grouping": "due",
+  "reminders": [
+    {
+      "uid": "demo-return-books@nextcloud-mcp-apps",
+      "listId": "demo-personal",
+      "listTitle": "Demo: Personal",
+      "listColor": "#e9d859",
+      "title": "Return the library books",
+      "description": null,
+      "location": null,
+      "completed": false,
+      "completedAt": null,
+      "priority": 0,
+      "percent": 0,
+      "due": "2026-12-03",
+      "start": null,
+      "categories": []
+    },
+    {
+      "uid": "demo-send-invoice@nextcloud-mcp-apps",
+      "listId": "demo-work",
+      "listTitle": "Demo: Work",
+      "listColor": "#7e22ce",
+      "title": "Send the invoice to Harbor",
+      "description": null,
+      "location": null,
+      "completed": false,
+      "completedAt": null,
+      "priority": 1,
+      "percent": 0,
+      "due": "2026-12-04",
+      "start": null,
+      "categories": [
+        "client",
+        "money"
+      ]
+    },
+    {
+      "uid": "demo-book-dentist@nextcloud-mcp-apps",
+      "listId": "demo-personal",
+      "listTitle": "Demo: Personal",
+      "listColor": "#e9d859",
+      "title": "Book the next dentist appointment",
+      "description": null,
+      "location": null,
+      "completed": false,
+      "completedAt": null,
+      "priority": 0,
+      "percent": 0,
+      "due": "2026-12-05T09:00:00+01:00",
+      "start": null,
+      "categories": []
+    },
+    {
+      "uid": "demo-prepare-review@nextcloud-mcp-apps",
+      "listId": "demo-work",
+      "listTitle": "Demo: Work",
+      "listColor": "#7e22ce",
+      "title": "Prepare the quarterly review",
+      "description": null,
+      "location": "Office",
+      "completed": false,
+      "completedAt": null,
+      "priority": 1,
+      "percent": 0,
+      "due": "2026-12-05T13:00:00+01:00",
+      "start": null,
+      "categories": []
+    },
+    {
+      "uid": "demo-roadmap@nextcloud-mcp-apps",
+      "listId": "demo-work",
+      "listTitle": "Demo: Work",
+      "listColor": "#7e22ce",
+      "title": "Update the roadmap",
+      "description": null,
+      "location": null,
+      "completed": false,
+      "completedAt": null,
+      "priority": 5,
+      "percent": 0,
+      "due": "2026-12-08",
+      "start": null,
+      "categories": []
+    },
+    {
+      "uid": "demo-gift@nextcloud-mcp-apps",
+      "listId": "demo-personal",
+      "listTitle": "Demo: Personal",
+      "listColor": "#e9d859",
+      "title": "Buy a gift for Mom",
+      "description": null,
+      "location": null,
+      "completed": false,
+      "completedAt": null,
+      "priority": 5,
+      "percent": 0,
+      "due": "2026-12-10",
+      "start": null,
+      "categories": [
+        "family"
+      ]
+    },
+    {
+      "uid": "demo-shoes@nextcloud-mcp-apps",
+      "listId": "demo-shopping",
+      "listTitle": "Demo: Shopping",
+      "listColor": "#157f3c",
+      "title": "New running shoes",
+      "description": null,
+      "location": null,
+      "completed": false,
+      "completedAt": null,
+      "priority": 9,
+      "percent": 0,
+      "due": "2026-12-12",
+      "start": null,
+      "categories": [
+        "sport"
+      ]
+    },
+    {
+      "uid": "demo-tax-office@nextcloud-mcp-apps",
+      "listId": "demo-work",
+      "listTitle": "Demo: Work",
+      "listColor": "#7e22ce",
+      "title": "Reply to the tax office",
+      "description": null,
+      "location": null,
+      "completed": false,
+      "completedAt": null,
+      "priority": 0,
+      "percent": 0,
+      "due": "2026-12-15",
+      "start": null,
+      "categories": []
+    },
+    {
+      "uid": "demo-renew-passport@nextcloud-mcp-apps",
+      "listId": "demo-personal",
+      "listTitle": "Demo: Personal",
+      "listColor": "#e9d859",
+      "title": "Renew the passport",
+      "description": null,
+      "location": null,
+      "completed": false,
+      "completedAt": null,
+      "priority": 1,
+      "percent": 0,
+      "due": "2027-01-04",
+      "start": null,
+      "categories": [
+        "admin"
+      ]
+    },
+    {
+      "uid": "demo-backlog@nextcloud-mcp-apps",
+      "listId": "demo-work",
+      "listTitle": "Demo: Work",
+      "listColor": "#7e22ce",
+      "title": "Clean up the backlog",
+      "description": null,
+      "location": null,
+      "completed": false,
+      "completedAt": null,
+      "priority": 9,
+      "percent": 0,
+      "due": null,
+      "start": null,
+      "categories": []
+    },
+    {
+      "uid": "demo-bulbs@nextcloud-mcp-apps",
+      "listId": "demo-shopping",
+      "listTitle": "Demo: Shopping",
+      "listColor": "#157f3c",
+      "title": "Light bulbs for the hallway",
+      "description": null,
+      "location": null,
+      "completed": false,
+      "completedAt": null,
+      "priority": 0,
+      "percent": 0,
+      "due": null,
+      "start": null,
+      "categories": [
+        "home"
+      ]
+    },
+    {
+      "uid": "demo-groceries@nextcloud-mcp-apps",
+      "listId": "demo-shopping",
+      "listTitle": "Demo: Shopping",
+      "listColor": "#157f3c",
+      "title": "Milk, bread, coffee",
+      "description": null,
+      "location": null,
+      "completed": false,
+      "completedAt": null,
+      "priority": 0,
+      "percent": 0,
+      "due": null,
+      "start": null,
+      "categories": [
+        "home"
+      ]
+    },
+    {
+      "uid": "demo-offsite@nextcloud-mcp-apps",
+      "listId": "demo-work",
+      "listTitle": "Demo: Work",
+      "listColor": "#7e22ce",
+      "title": "Plan the team off-site",
+      "description": null,
+      "location": null,
+      "completed": false,
+      "completedAt": null,
+      "priority": 0,
+      "percent": 0,
+      "due": null,
+      "start": null,
+      "categories": []
+    },
+    {
+      "uid": "demo-plants@nextcloud-mcp-apps",
+      "listId": "demo-personal",
+      "listTitle": "Demo: Personal",
+      "listColor": "#e9d859",
+      "title": "Water the plants",
+      "description": null,
+      "location": null,
+      "completed": false,
+      "completedAt": null,
+      "priority": 0,
+      "percent": 0,
+      "due": null,
+      "start": null,
+      "categories": []
+    }
+  ],
+  "truncated": false,
+  "notes": [],
+  "timezone": "Europe/Warsaw",
+  "today": "2026-12-05",
+  "now": "2026-12-05T22:20:58+01:00",
+  "generatedAt": "2026-12-05T21:20:58.604Z",
+  "calendars": [
+    {
+      "id": "personal",
+      "title": "Personal",
+      "color": "#00679e",
+      "writable": true
+    },
+    {
+      "id": "contact_birthdays",
+      "title": "Contact birthdays",
+      "color": "#e9d859",
+      "writable": false
+    },
+    {
+      "id": "demo-team",
+      "title": "Demo: Team",
+      "color": "#1d4ed8",
+      "writable": true
+    }
+  ],
+  "lists": [
+    {
+      "id": "demo-personal",
+      "title": "Demo: Personal",
+      "color": "#e9d859",
+      "writable": true
+    },
+    {
+      "id": "demo-work",
+      "title": "Demo: Work",
+      "color": "#7e22ce",
+      "writable": true
+    },
+    {
+      "id": "demo-shopping",
+      "title": "Demo: Shopping",
+      "color": "#157f3c",
+      "writable": true
+    }
+  ],
+  "links": {
+    "calendar": "http://127.0.0.1:3458/apps/calendar/",
+    "tasks": "http://127.0.0.1:3458/apps/tasks/"
+  },
+  "source": {
+    "tool": "nextcloud_show_reminders",
+    "args": {}
+  }
+}

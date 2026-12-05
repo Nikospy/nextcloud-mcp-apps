@@ -4,6 +4,7 @@
  * it without a host and tool calls are answered locally.
  */
 import { App, applyDocumentTheme, applyHostFonts, applyHostStyleVariables, type McpUiHostContext } from "@modelcontextprotocol/ext-apps";
+import type { AnyView } from "../shared/views";
 import { VERSION } from "../shared/version";
 
 export interface ToolResult {
@@ -30,7 +31,7 @@ export interface BridgeEvents {
 
 declare global {
   interface Window {
-    __NEXTCLOUD_PREVIEW__?: { view: Record<string, unknown>; theme?: "light" | "dark"; locale?: string };
+    __NEXTCLOUD_PREVIEW__?: { view: AnyView; theme?: "light" | "dark"; locale?: string };
   }
 }
 
@@ -76,7 +77,7 @@ export async function connect(events: BridgeEvents, setup?: (app: App) => void):
   if (preview) {
     applyDocumentTheme(preview.theme ?? "light");
     events.onHost({ displayMode: "inline", canFullscreen: true, locale: preview.locale ?? "en-US", platform: "desktop" });
-    queueMicrotask(() => events.onResult({ text: "", structured: preview.view }));
+    queueMicrotask(() => events.onResult({ text: "", structured: preview.view as unknown as Record<string, unknown> }));
     const log = (what: string, data: unknown) => console.info(`[preview] ${what}`, data);
     return {
       app: null,

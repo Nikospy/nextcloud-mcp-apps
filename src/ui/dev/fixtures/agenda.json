@@ -1,0 +1,344 @@
+{
+  "view": "agenda",
+  "days": [
+    {
+      "day": "2026-12-05",
+      "events": [
+        {
+          "key": "demo-brunch@nextcloud-mcp-apps",
+          "uid": "demo-brunch@nextcloud-mcp-apps",
+          "occurrence": null,
+          "repeats": null,
+          "changed": false,
+          "calendarId": "demo-team",
+          "calendarTitle": "Demo: Team",
+          "calendarColor": "#1d4ed8",
+          "writable": true,
+          "title": "Brunch with Nina",
+          "description": null,
+          "location": "Café Central",
+          "url": null,
+          "status": null,
+          "allDay": false,
+          "start": "2026-12-05T11:00:00+01:00",
+          "end": "2026-12-05T12:30:00+01:00"
+        }
+      ],
+      "reminders": [
+        {
+          "uid": "demo-book-dentist@nextcloud-mcp-apps",
+          "listId": "demo-personal",
+          "listTitle": "Demo: Personal",
+          "listColor": "#e9d859",
+          "title": "Book the next dentist appointment",
+          "description": null,
+          "location": null,
+          "completed": false,
+          "completedAt": null,
+          "priority": 0,
+          "percent": 0,
+          "due": "2026-12-05T09:00:00+01:00",
+          "start": null,
+          "categories": []
+        },
+        {
+          "uid": "demo-prepare-review@nextcloud-mcp-apps",
+          "listId": "demo-work",
+          "listTitle": "Demo: Work",
+          "listColor": "#7e22ce",
+          "title": "Prepare the quarterly review",
+          "description": null,
+          "location": "Office",
+          "completed": false,
+          "completedAt": null,
+          "priority": 1,
+          "percent": 0,
+          "due": "2026-12-05T13:00:00+01:00",
+          "start": null,
+          "categories": []
+        }
+      ]
+    },
+    {
+      "day": "2026-12-06",
+      "events": [],
+      "reminders": []
+    },
+    {
+      "day": "2026-12-07",
+      "events": [
+        {
+          "key": "demo-standup@nextcloud-mcp-apps|2026-12-07T09:15:00+01:00",
+          "uid": "demo-standup@nextcloud-mcp-apps",
+          "occurrence": "2026-12-07T09:15:00+01:00",
+          "repeats": "Every week on Monday, Wednesday and Friday.",
+          "changed": false,
+          "calendarId": "demo-team",
+          "calendarTitle": "Demo: Team",
+          "calendarColor": "#1d4ed8",
+          "writable": true,
+          "title": "Team standup",
+          "description": "Fifteen minutes: what moved, what is stuck.",
+          "location": null,
+          "url": null,
+          "status": null,
+          "allDay": false,
+          "start": "2026-12-07T09:15:00+01:00",
+          "end": "2026-12-07T09:45:00+01:00"
+        }
+      ],
+      "reminders": []
+    },
+    {
+      "day": "2026-12-08",
+      "events": [
+        {
+          "key": "demo-conference@nextcloud-mcp-apps",
+          "uid": "demo-conference@nextcloud-mcp-apps",
+          "occurrence": null,
+          "repeats": null,
+          "changed": false,
+          "calendarId": "demo-team",
+          "calendarTitle": "Demo: Team",
+          "calendarColor": "#1d4ed8",
+          "writable": true,
+          "title": "Conference: Craft of Interfaces",
+          "description": null,
+          "location": "Hall B",
+          "url": null,
+          "status": null,
+          "allDay": false,
+          "start": "2026-12-08T09:00:00+01:00",
+          "end": "2026-12-10T17:00:00+01:00"
+        }
+      ],
+      "reminders": [
+        {
+          "uid": "demo-roadmap@nextcloud-mcp-apps",
+          "listId": "demo-work",
+          "listTitle": "Demo: Work",
+          "listColor": "#7e22ce",
+          "title": "Update the roadmap",
+          "description": null,
+          "location": null,
+          "completed": false,
+          "completedAt": null,
+          "priority": 5,
+          "percent": 0,
+          "due": "2026-12-08",
+          "start": null,
+          "categories": []
+        }
+      ]
+    },
+    {
+      "day": "2026-12-09",
+      "events": [
+        {
+          "key": "demo-conference@nextcloud-mcp-apps",
+          "uid": "demo-conference@nextcloud-mcp-apps",
+          "occurrence": null,
+          "repeats": null,
+          "changed": false,
+          "calendarId": "demo-team",
+          "calendarTitle": "Demo: Team",
+          "calendarColor": "#1d4ed8",
+          "writable": true,
+          "title": "Conference: Craft of Interfaces",
+          "description": null,
+          "location": "Hall B",
+          "url": null,
+          "status": null,
+          "allDay": false,
+          "start": "2026-12-08T09:00:00+01:00",
+          "end": "2026-12-10T17:00:00+01:00"
+        },
+        {
+          "key": "demo-standup@nextcloud-mcp-apps|2026-12-09T09:15:00+01:00",
+          "uid": "demo-standup@nextcloud-mcp-apps",
+          "occurrence": "2026-12-09T09:15:00+01:00",
+          "repeats": "Every week on Monday, Wednesday and Friday.",
+          "changed": false,
+          "calendarId": "demo-team",
+          "calendarTitle": "Demo: Team",
+          "calendarColor": "#1d4ed8",
+          "writable": true,
+          "title": "Team standup",
+          "description": "Fifteen minutes: what moved, what is stuck.",
+          "location": null,
+          "url": null,
+          "status": null,
+          "allDay": false,
+          "start": "2026-12-09T09:15:00+01:00",
+          "end": "2026-12-09T09:45:00+01:00"
+        }
+      ],
+      "reminders": []
+    },
+    {
+      "day": "2026-12-10",
+      "events": [
+        {
+          "key": "demo-conference@nextcloud-mcp-apps",
+          "uid": "demo-conference@nextcloud-mcp-apps",
+          "occurrence": null,
+          "repeats": null,
+          "changed": false,
+          "calendarId": "demo-team",
+          "calendarTitle": "Demo: Team",
+          "calendarColor": "#1d4ed8",
+          "writable": true,
+          "title": "Conference: Craft of Interfaces",
+          "description": null,
+          "location": "Hall B",
+          "url": null,
+          "status": null,
+          "allDay": false,
+          "start": "2026-12-08T09:00:00+01:00",
+          "end": "2026-12-10T17:00:00+01:00"
+        }
+      ],
+      "reminders": [
+        {
+          "uid": "demo-gift@nextcloud-mcp-apps",
+          "listId": "demo-personal",
+          "listTitle": "Demo: Personal",
+          "listColor": "#e9d859",
+          "title": "Buy a gift for Mom",
+          "description": null,
+          "location": null,
+          "completed": false,
+          "completedAt": null,
+          "priority": 5,
+          "percent": 0,
+          "due": "2026-12-10",
+          "start": null,
+          "categories": [
+            "family"
+          ]
+        }
+      ]
+    },
+    {
+      "day": "2026-12-11",
+      "events": [
+        {
+          "key": "demo-standup@nextcloud-mcp-apps|2026-12-11T09:15:00+01:00",
+          "uid": "demo-standup@nextcloud-mcp-apps",
+          "occurrence": "2026-12-11T09:15:00+01:00",
+          "repeats": "Every week on Monday, Wednesday and Friday.",
+          "changed": false,
+          "calendarId": "demo-team",
+          "calendarTitle": "Demo: Team",
+          "calendarColor": "#1d4ed8",
+          "writable": true,
+          "title": "Team standup",
+          "description": "Fifteen minutes: what moved, what is stuck.",
+          "location": null,
+          "url": null,
+          "status": null,
+          "allDay": false,
+          "start": "2026-12-11T09:15:00+01:00",
+          "end": "2026-12-11T09:45:00+01:00"
+        }
+      ],
+      "reminders": []
+    }
+  ],
+  "overdue": [
+    {
+      "uid": "demo-return-books@nextcloud-mcp-apps",
+      "listId": "demo-personal",
+      "listTitle": "Demo: Personal",
+      "listColor": "#e9d859",
+      "title": "Return the library books",
+      "description": null,
+      "location": null,
+      "completed": false,
+      "completedAt": null,
+      "priority": 0,
+      "percent": 0,
+      "due": "2026-12-03",
+      "start": null,
+      "categories": []
+    },
+    {
+      "uid": "demo-send-invoice@nextcloud-mcp-apps",
+      "listId": "demo-work",
+      "listTitle": "Demo: Work",
+      "listColor": "#7e22ce",
+      "title": "Send the invoice to Harbor",
+      "description": null,
+      "location": null,
+      "completed": false,
+      "completedAt": null,
+      "priority": 1,
+      "percent": 0,
+      "due": "2026-12-04",
+      "start": null,
+      "categories": [
+        "client",
+        "money"
+      ]
+    }
+  ],
+  "undated": 5,
+  "counts": {
+    "events": 7,
+    "reminders": 4,
+    "overdue": 2
+  },
+  "notes": [],
+  "timezone": "Europe/Warsaw",
+  "today": "2026-12-05",
+  "now": "2026-12-05T22:20:58+01:00",
+  "generatedAt": "2026-12-05T21:20:58.234Z",
+  "calendars": [
+    {
+      "id": "personal",
+      "title": "Personal",
+      "color": "#00679e",
+      "writable": true
+    },
+    {
+      "id": "contact_birthdays",
+      "title": "Contact birthdays",
+      "color": "#e9d859",
+      "writable": false
+    },
+    {
+      "id": "demo-team",
+      "title": "Demo: Team",
+      "color": "#1d4ed8",
+      "writable": true
+    }
+  ],
+  "lists": [
+    {
+      "id": "demo-personal",
+      "title": "Demo: Personal",
+      "color": "#e9d859",
+      "writable": true
+    },
+    {
+      "id": "demo-work",
+      "title": "Demo: Work",
+      "color": "#7e22ce",
+      "writable": true
+    },
+    {
+      "id": "demo-shopping",
+      "title": "Demo: Shopping",
+      "color": "#157f3c",
+      "writable": true
+    }
+  ],
+  "links": {
+    "calendar": "http://127.0.0.1:3458/apps/calendar/",
+    "tasks": "http://127.0.0.1:3458/apps/tasks/"
+  },
+  "source": {
+    "tool": "nextcloud_show_agenda",
+    "args": {}
+  }
+}
