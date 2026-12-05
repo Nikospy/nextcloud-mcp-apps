@@ -12,6 +12,8 @@ export type NextcloudErrorCode =
   | "auth_failed"
   | "forbidden"
   | "unsupported_list"
+  | "list_not_found"
+  | "list_read_only"
   | "not_found"
   | "conflict"
   | "duplicate_uid"
@@ -26,6 +28,8 @@ export type NextcloudErrorCode =
   | "unreachable"
   | "blocked_address"
   | "invalid_response"
+  | "invalid_input"
+  | "alarm_requires_due"
   | "unknown_error"
   | `http_${number}`;
 
@@ -168,6 +172,8 @@ export interface DavResponse {
   /** Status of the response itself (set when the whole resource failed, e.g. 403). */
   status: number | null;
   propstats: DavPropStat[];
+  /** Statuses of the propstats that failed (4xx, 5xx): what the server refused to return or change. */
+  failedStatuses: number[];
   /** The first returned property element with this name, from a successful propstat only. */
   prop(localName: string): Element | undefined;
   text(localName: string): string | undefined;
@@ -186,10 +192,14 @@ export function parseMultiStatus(xml: string): DavResponse[] {
   const out: DavResponse[] = [];
   for (const response of childElements(root, "response")) {
     const propstats: DavPropStat[] = [];
+    const failedStatuses: number[] = [];
     for (const ps of childElements(response, "propstat")) {
       const status = statusOf(childText(ps, "status"));
       const prop = child(ps, "prop");
-      if (prop && status !== null && status >= 200 && status < 300) propstats.push({ status, prop });
+      if (status === null) continue;
+      if (status >= 200 && status < 300) {
+        if (prop) propstats.push({ status, prop });
+      } else if (status !== 404) failedStatuses.push(status);
     }
     const href = childText(response, "href") ?? "";
     // A resource-wide status inside <d:status> (not inside a propstat).
@@ -201,6 +211,7 @@ export function parseMultiStatus(xml: string): DavResponse[] {
       href,
       status,
       propstats,
+      failedStatuses,
       prop: (name) => child(withProp(name), name),
       text: (name) => childText(withProp(name), name),
     });

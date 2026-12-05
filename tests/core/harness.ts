@@ -14,6 +14,9 @@ export interface FakeCall {
 export type Reply = { status?: number; text?: string; headers?: Record<string, string>; error?: Error } | undefined;
 export type Router = (call: FakeCall) => Reply | Promise<Reply>;
 
+/** Statuses that must come without a body: the Response constructor refuses one. */
+const NO_BODY = new Set([101, 102, 103, 204, 205, 304]);
+
 export function makeFetch(router: Router) {
   const calls: FakeCall[] = [];
   const fetchImpl = (async (input: string | URL | Request, init?: RequestInit) => {
@@ -27,7 +30,8 @@ export function makeFetch(router: Router) {
     calls.push(call);
     const reply = (await router(call)) ?? { status: 404, text: "<d:error xmlns:d=\"DAV:\" xmlns:s=\"http://sabredav.org/ns\"><s:message>Not found</s:message></d:error>" };
     if (reply.error) throw reply.error;
-    return new Response(reply.text ?? "", { status: reply.status ?? 200, headers: reply.headers });
+    const status = reply.status ?? 200;
+    return new Response(NO_BODY.has(status) ? null : (reply.text ?? ""), { status, headers: reply.headers });
   }) as typeof fetch;
   return { fetchImpl, calls };
 }
