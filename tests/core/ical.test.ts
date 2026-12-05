@@ -170,8 +170,8 @@ describe("writing events", () => {
     expect(back.alarms).toEqual([
       { action: "DISPLAY", related: "start", minutesBefore: 10, at: null },
       { action: "DISPLAY", related: "start", minutesBefore: 1440, at: null },
-      // The fixed alarm lies 35 hours before the start (a day and 11 hours).
-      { action: "EMAIL", related: "start", minutesBefore: 2100, at: "2026-06-30T08:00:00+02:00" },
+      // A fixed alarm stays a fixed time: it does not move when the event does.
+      { action: "EMAIL", related: "start", minutesBefore: null, at: "2026-06-30T08:00:00+02:00" },
     ]);
   });
 
@@ -212,6 +212,23 @@ describe("writing events", () => {
     expect(line(res.master.toString(), "EXDATE")).toBe("EXDATE;TZID=Europe/Warsaw:20261214T090000,20261207T090000");
     expect(expandEvent(res, winter, TZ).map((o) => o.start.slice(0, 10))).toEqual(["2026-12-21", "2027-01-04", "2027-01-11"]);
     expect(toZonedIso(zonedToUtcMs(2027, 1, 4, 9, 0, 0, TZ), TZ)).toBe("2027-01-04T09:00:00+01:00");
+  });
+
+  it("gives a changed occurrence the times of that occurrence, also when only its title changes", () => {
+    // The copy is made from the series, whose times are those of the first occurrence: without care
+    // a change of the title alone would move the occurrence onto the first one's day.
+    const res = readEventResource(ref, WEEKLY);
+    const key = occurrenceKey({ form: { kind: "tzid", tzid: "Europe/Warsaw", zone: TZ }, day: null, ms: ms("2027-01-11T09:00:00+01:00") });
+    const created = ensureException(res, key, TZ);
+    patchEvent(created, { title: "Only the title" }, TZ);
+    expect(line(created.toString(), "RECURRENCE-ID")).toBe("RECURRENCE-ID;TZID=Europe/Warsaw:20270111T090000");
+    expect(line(created.toString(), "DTSTART")).toBe("DTSTART;TZID=Europe/Warsaw:20270111T090000");
+    expect(line(created.toString(), "DTEND")).toBe("DTEND;TZID=Europe/Warsaw:20270111T093000");
+    const day = { from: ms("2027-01-11T00:00:00+01:00"), to: ms("2027-01-12T00:00:00+01:00") };
+    expect(expandEvent(res, day, TZ)).toMatchObject([{ title: "Only the title", start: "2027-01-11T09:00:00+01:00", end: "2027-01-11T09:30:00+01:00", exception: true }]);
+    // The day it would have jumped to is not taken twice.
+    const first = { from: ms("2026-12-07T00:00:00+01:00"), to: ms("2026-12-08T00:00:00+01:00") };
+    expect(expandEvent(res, first, TZ).map((o) => o.title)).toEqual(["Weekly sync"]);
   });
 });
 

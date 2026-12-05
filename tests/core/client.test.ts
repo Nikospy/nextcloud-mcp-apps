@@ -4,139 +4,11 @@ import { NextcloudClient } from "../../src/server/nextcloud/client.js";
 import { davError, NextcloudError } from "../../src/server/nextcloud/dav.js";
 import { buildEvent } from "../../src/server/nextcloud/events.js";
 import type { EventInput, ReminderInput } from "../../src/server/nextcloud/types.js";
-import { makeFetch, type FakeCall, type Router } from "./harness.js";
-const TZ = "Europe/Warsaw";
-const ms = (iso: string) => Date.parse(iso);
-const HOME = "/remote.php/dav/calendars/alice/";
-const prop = (body: string, name: string) => body.split(/\r?\n/).find((l) => l.startsWith(name)) ?? null;
-const sabre = (exception: string, message: string, extra = "") =>
-  `<?xml version="1.0" encoding="utf-8"?>\n<d:error xmlns:d="DAV:" xmlns:s="http://sabredav.org/ns" xmlns:cal="urn:ietf:params:xml:ns:caldav">\n  <s:exception>${exception}</s:exception>\n  <s:message>${message}</s:message>${extra}\n</d:error>\n`;
+import { HOME, TZ, ms, nextcloud, prop, sabre } from "./fakenc.js";
 
-interface FakeCollection {
-  id: string;
-  title: string;
-  components: "VEVENT" | "VTODO";
-  color: string;
-  readOnly: boolean;
-}
-
-/**
- * A stateful fake Nextcloud: calendars and objects change as the client changes them, the way
- * Sabre behaves (201 on a new object, 412 on one that exists, etags on every read).
- */
-function nextcloud(extra: Router = () => undefined) {
-  const collections: FakeCollection[] = [
-    { id: "personal", title: "Personal", components: "VEVENT", color: "#00679e", readOnly: false },
-    { id: "contact_birthdays", title: "Contact birthdays", components: "VEVENT", color: "#e9d859", readOnly: true },
-    { id: "tasks", title: "Tasks", components: "VTODO", color: "#0082c9", readOnly: false },
-  ];
-  const objects = new Map<string, { etag: string; data: string }>();
-  let etags = 0;
-  /** A one-shot interception of the next request that matches: a change made behind the client's back. */
-  let armed: { when: (call: FakeCall) => boolean; run: () => void; used: boolean } | null = null;
-  const hook = (when: (call: FakeCall) => boolean, run: () => void) => {
-    armed = { when, run, used: false };
-    return { consumed: () => armed === null };
-  };
-  const ok = (body: string) => `<d:propstat><d:prop>${body}</d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat>`;
-  const multistatus = (responses: string[]) => `<?xml version="1.0"?>\n<d:multistatus xmlns:d="DAV:" xmlns:cal="urn:ietf:params:xml:ns:caldav">${responses.join("")}</d:multistatus>`;
-
-  const router: Router = (call) => {
-    const custom = extra(call);
-    if (custom) return custom;
-    const hit = armed?.when(call) ? armed : null;
-    if (hit) {
-      armed = null;
-      hit.run();
-    }
-    const path = call.path.split("?")[0];
-    if (call.method === "PROPFIND" && path === "/remote.php/dav/") return { status: 207, text: multistatus([`<d:response><d:href>/remote.php/dav/</d:href>${ok("<d:current-user-principal><d:href>/remote.php/dav/principals/users/alice/</d:href></d:current-user-principal>")}</d:response>`]) };
-    if (call.method === "PROPFIND" && path === "/remote.php/dav/principals/users/alice/") return { status: 207, text: multistatus([`<d:response><d:href>${path}</d:href>${ok("<cal:calendar-home-set><d:href>" + HOME + "</d:href></cal:calendar-home-set>")}</d:response>`]) };
-    if (call.method === "PROPFIND" && path === HOME) {
-      return {
-        status: 207,
-        text: multistatus(
-          collections.map((c) => {
-            const body =
-              `<d:displayname>${c.title}</d:displayname><d:resourcetype><d:collection/><cal:calendar/></d:resourcetype>` +
-              `<cal:supported-calendar-component-set><cal:comp name="${c.components}"/></cal:supported-calendar-component-set>` +
-              `<d:current-user-privilege-set><d:privilege><d:${c.readOnly ? "read" : "write"}/></d:privilege></d:current-user-privilege-set>` +
-              `<d:owner><d:href>/remote.php/dav/principals/users/alice/</d:href></d:owner><x1:calendar-color xmlns:x1="http://apple.com/ns/ical/">${c.color}</x1:calendar-color>`;
-            return `<d:response><d:href>${HOME}${c.id}/</d:href>${ok(body)}</d:response>`;
-          }),
-        ),
-      };
-    }
-    const match = /^\/remote\.php\/dav\/calendars\/alice\/([^/]+)(?:\/([^/]+))?\/?$/.exec(path);
-    if (!match) return { status: 404, text: sabre("Sabre\\DAV\\Exception\\NotFound", "Not found") };
-    const [, collectionId, name] = match;
-    const collection = collections.find((c) => c.id === collectionId);
-
-    if (call.method === "MKCALENDAR") {
-      // Sabre keeps a collection that exists, however the request body looks.
-      if (collection) return { status: 405, text: sabre("Sabre\\DAV\\Exception\\MethodNotAllowed", "The resource you tried to create already exists") };
-      const title = /<D:displayname>([^<]*)<\/D:displayname>/.exec(call.body ?? "")?.[1] ?? collectionId;
-      const components = /<C:comp name="(V\w+)"/.exec(call.body ?? "")?.[1] === "VTODO" ? "VTODO" : "VEVENT";
-      collections.push({ id: collectionId, title, components, color: "#0082c9", readOnly: false });
-      return { status: 201, text: "" };
-    }
-    if (!collection) return { status: 404, text: sabre("Sabre\\DAV\\Exception\\NotFound", `Calendar with id "${collectionId}" not found`) };
-    if (call.method === "PROPPATCH") {
-      const title = /<D:displayname>([^<]*)<\/D:displayname>/.exec(call.body ?? "")?.[1];
-      const color = /<I:calendar-color>([^<]*)<\/I:calendar-color>/.exec(call.body ?? "")?.[1];
-      if (title) collection.title = title;
-      if (color) collection.color = color;
-      const props = [title ? "<d:displayname/>" : "", color ? "<x1:calendar-color xmlns:x1=\"http://apple.com/ns/ical/\"/>" : ""].join("");
-      return { status: 207, text: multistatus([`<d:response><d:href>${path}</d:href><d:propstat><d:prop>${props}</d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>`]) };
-    }
-    if (call.method === "DELETE" && !name) {
-      collections.splice(collections.indexOf(collection), 1);
-      return { status: 204, text: "" };
-    }
-    if (call.method === "REPORT") {
-      const component = /<C:comp-filter name="(V(?:EVENT|TODO))"/.exec(call.body ?? "")?.[1];
-      // Only an event calendar answers for VEVENT; a reminder list for VTODO. (Sabre checks the component set.)
-      if (component && component !== collection.components) return { status: 207, text: multistatus([]) };
-      return {
-        status: 207,
-        text: multistatus(
-          [...objects]
-            .filter(([href]) => href.startsWith(`${HOME}${collectionId}/`))
-            .map(([href, o]) => `<d:response><d:href>${href}</d:href>${ok(`<d:getetag>"${o.etag}"</d:getetag><cal:calendar-data>${o.data.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</cal:calendar-data>`)}</d:response>`),
-        ),
-      };
-    }
-    const href = `${HOME}${collectionId}/${name ?? ""}`;
-    const object = objects.get(href);
-    if (call.method === "GET") {
-      // An object that is not under its UID is not found at that address.
-      if (!object) return { status: 404, text: sabre("Sabre\\DAV\\Exception\\NotFound", `File with name ${name} could not be located`) };
-      return { status: 200, text: object.data, headers: { etag: `"${object.etag}"` } };
-    }
-    if (call.method === "PUT") {
-      // A reminder cannot go into an event calendar.
-      if (/^BEGIN:VTODO/m.test(call.body ?? "") && collection.components !== "VTODO") {
-        return { status: 403, text: sabre("Sabre\\CalDAV\\Exception\\InvalidComponentType", "iCalendar objects must at least have a component of type VEVENT", "\n  <cal:supported-calendar-component/>") };
-      }
-      if (object && call.headers["if-none-match"] === "*") return { status: 412, text: sabre("Sabre\\DAV\\Exception\\PreconditionFailed", "An If-None-Match header was specified, but the ETag matched (or * was specified).") };
-      if (object && call.headers["if-match"] && call.headers["if-match"] !== `"${object.etag}"`) return { status: 412, text: sabre("Sabre\\DAV\\Exception\\PreconditionFailed", "An If-Match header was specified, but none of the specified ETags matched.") };
-      const etag = `e${++etags}`;
-      objects.set(href, { etag, data: call.body! });
-      return { status: object ? 204 : 201, text: "", headers: { etag: `"${etag}"` } };
-    }
-    if (call.method === "DELETE") {
-      if (!object) return { status: 404, text: sabre("Sabre\\DAV\\Exception\\NotFound", "Object not found") };
-      objects.delete(href);
-      return { status: 204, text: "" };
-    }
-  };
-  const { fetchImpl, calls } = makeFetch(router);
-  const client = new NextcloudClient("http://cloud.test", "alice", "app-pass", { fetchImpl, retries: 0, timezone: TZ });
-  return { client, calls, collections, objects, hook };
-}
+const put = (calls: { method: string; body?: string }[]) => calls.find((c) => c.method === "PUT")!;
 
 const dueInput: ReminderInput = { title: "Podlać kwiaty", due: { ms: ms("2026-10-10T09:00:00+02:00") } };
-const put = (calls: { method: string; body?: string }[]) => calls.find((c) => c.method === "PUT")!;
 
 describe("reminders over CalDAV", () => {
   it("writes DUE in UTC with UTC stamps, as text/calendar, and only if the UID is new", async () => {
@@ -245,9 +117,36 @@ describe("events over CalDAV", () => {
 
   it("finds an object that is not stored under its UID, and says so when there is none", async () => {
     const nc = nextcloud();
-    nc.objects.set(`${HOME}personal/some-other-name.ics`, { etag: "1", data: buildEvent(input, "odd/uid", TZ).toString() });
-    expect((await nc.client.getEvent("personal", "odd/uid")).uid).toBe("odd/uid");
+    nc.objects.set(`${HOME}personal/some-other-name.ics`, { etag: "1", data: buildEvent(input, "odd@uid", TZ).toString() });
+    expect((await nc.client.getEvent("personal", "odd@uid")).uid).toBe("odd@uid");
     await expect(nc.client.getEvent("personal", "missing@x")).rejects.toMatchObject({ code: "not_found", message: expect.stringContaining("missing@x") });
+  });
+
+  it("finds the calendar of an object by its UID alone, and refuses one that is in several", async () => {
+    const nc = nextcloud();
+    const data = buildEvent(input, "find@me", TZ).toString();
+    nc.objects.set(`${HOME}work/whatever.ics`, { etag: "1", data });
+    expect(await nc.client.findCalendar("find@me", "VEVENT")).toBe("work");
+    // Remembered: the second lookup does not search again.
+    const before = nc.calls.length;
+    expect(await nc.client.findCalendar("find@me", "VEVENT")).toBe("work");
+    expect(nc.calls.length).toBe(before);
+    // A client that remembers nothing searches every calendar that takes events.
+    const other = nc.newClient();
+    await expect(other.findCalendar("nobody@x", "VEVENT")).rejects.toMatchObject({ code: "not_found", message: expect.stringContaining("Personal (personal)") });
+    nc.objects.set(`${HOME}personal/find@me.ics`, { etag: "2", data });
+    await expect(other.findCalendar("find@me", "VEVENT")).rejects.toMatchObject({ code: "ambiguous_uid", message: expect.stringContaining("personal, work") });
+  });
+
+  it("gives one happening of a series by its recurrence_id, also when it was moved", async () => {
+    const { client } = nextcloud();
+    await client.createEvent("personal", { ...input, rrule: "FREQ=DAILY;COUNT=5" }, "s@x");
+    const second = await client.getOccurrence("personal", "s@x", "2026-07-02T19:00:00+02:00");
+    expect(second).toMatchObject({ title: "Meeting", start: "2026-07-02T19:00:00+02:00", recurring: true, exception: false });
+    await client.updateEvent("personal", "s@x", { start: { ms: ms("2026-07-10T15:00:00+02:00") } }, "2026-07-02T19:00:00+02:00");
+    const moved = await client.getOccurrence("personal", "s@x", "2026-07-02T19:00:00+02:00");
+    expect(moved).toMatchObject({ start: "2026-07-10T15:00:00+02:00", end: "2026-07-10T16:00:00+02:00", exception: true, recurrenceId: "2026-07-02T19:00:00+02:00" });
+    expect(await client.getOccurrence("personal", "s@x", "2026-07-20T19:00:00+02:00")).toBeNull();
   });
 
   it("moves one occurrence on its own, and deletes one by excluding it", async () => {
@@ -299,12 +198,24 @@ describe("calendars and lists", () => {
     expect(second.title).toBe("Personal");
   });
 
+  it("gives it another name also when one in the trash holds it, which no listing shows", async () => {
+    // Nextcloud answers 405 for a name a deleted calendar still has, and lists that calendar nowhere.
+    const nc = nextcloud((call) => (call.method === "MKCALENDAR" && call.path === `${HOME}trips/` ? { status: 405, text: sabre("Sabre\\DAV\\Exception\\MethodNotAllowed", "The resource you tried to create already exists") } : undefined));
+    const created = await nc.client.createCalendar({ title: "Trips", kind: "events" });
+    expect(created.id).toMatch(/^trips-[0-9a-f]{8}$/);
+    expect(nc.callsOf("MKCALENDAR").map((c) => c.path)).toEqual([`${HOME}trips/`, `${HOME}${created.id}/`]);
+    // A name that is refused again and again is reported as what it is.
+    const stubborn = nextcloud((call) => (call.method === "MKCALENDAR" ? { status: 405, text: sabre("Sabre\\DAV\\Exception\\MethodNotAllowed", "The resource you tried to create already exists") } : undefined));
+    await expect(stubborn.client.createCalendar({ title: "Trips" })).rejects.toMatchObject({ code: "conflict", status: 405 });
+    expect(stubborn.callsOf("MKCALENDAR")).toHaveLength(4);
+  });
+
   it("renames and recolors, deletes by its collection, and names the calendars there are", async () => {
     const { client, calls, collections } = nextcloud();
-    const renamed = await client.updateCalendar("personal", { title: "Work", color: "#AA3300" });
+    const renamed = await client.updateCalendar("personal", { title: "Home", color: "#AA3300" });
     expect(calls.find((c) => c.method === "PROPPATCH")!.path).toBe(`${HOME}personal/`);
-    expect(renamed).toMatchObject({ title: "Work", color: "#aa3300" });
-    expect(collections.find((c) => c.id === "personal")!.title).toBe("Work");
+    expect(renamed).toMatchObject({ title: "Home", color: "#aa3300" });
+    expect(collections.find((c) => c.id === "personal")!.title).toBe("Home");
     await client.deleteCalendar("personal");
     expect(calls.find((c) => c.method === "DELETE")!.path).toBe(`${HOME}personal/`);
     expect(collections.some((c) => c.id === "personal")).toBe(false);

@@ -236,6 +236,28 @@ export function findOccurrenceTime(res: EventResource, key: string, userTz: stri
   return null;
 }
 
+/**
+ * The happening a tool named by its place in the series (occurrenceKey), wherever it was moved
+ * to: one changed on its own is looked up by its RECURRENCE-ID and found where it now starts,
+ * the others where the rule puts them.
+ */
+export function findOccurrence(res: EventResource, key: string, userTz: string): NcOccurrence | null {
+  const isWanted = (recurrenceId: string | null) =>
+    key.startsWith("date:") ? recurrenceId === key.slice(5) : recurrenceId !== null && Date.parse(recurrenceId) === Number(key);
+  const day = key.slice(5);
+  const moved = res.exceptions.find((ex) => isWanted(displayTime(readTime(ex.getFirstProperty("recurrence-id"), userTz), userTz)));
+  const now = moved ? readTime(moved.getFirstProperty("dtstart"), userTz) : null;
+  // A window of the day or the instant in question.
+  const window = now?.day
+    ? { from: startOfDay(now.day, userTz).getTime(), to: startOfDay(addDays(now.day, 1), userTz).getTime() }
+    : now
+      ? { from: now.ms! - 1, to: now.ms! + 1 }
+      : key.startsWith("date:")
+        ? { from: startOfDay(day, userTz).getTime(), to: startOfDay(addDays(day, 1), userTz).getTime() }
+        : { from: Number(key) - 1, to: Number(key) + 1 };
+  return expandEvent(res, window, userTz).find((o) => isWanted(o.recurrenceId)) ?? null;
+}
+
 // ---------------------------------------------------------------- writing
 
 const valueOf = (t: ReadTime): TimeValue => (t.day ? { day: t.day } : { ms: t.ms! });
@@ -326,8 +348,37 @@ export function patchEvent(vevent: ICAL.Component, patch: EventPatch, userTz: st
 }
 
 /**
+ * Puts DTSTART and DTEND of a copy of the series onto one occurrence of it. The copy carries the
+ * times of the first occurrence; without this, a change of only the title would move the occurrence
+ * onto the first one's time. DURATION follows DTSTART by itself and is left alone.
+ */
+function moveOntoOccurrence(copy: ICAL.Component, series: ICAL.Component, t: ICAL.Time, userTz: string): void {
+  const startProp = series.getFirstProperty("dtstart");
+  const first = readTime(startProp, userTz)!;
+  const end = readTime(series.getFirstProperty("dtend"), userTz);
+  const tzid = startProp?.getParameter("tzid");
+  const zoned = (prop: ICAL.Property) => {
+    if (!t.isDate && tzid) prop.setParameter("tzid", String(tzid));
+  };
+  copy.removeAllProperties("dtstart");
+  zoned(copy.addPropertyWithValue("dtstart", t.clone()));
+  if (!isTime(copy.getFirstProperty("dtend")?.getFirstValue())) return;
+  copy.removeAllProperties("dtend");
+  if (first.day && end?.day) {
+    copy.addPropertyWithValue("dtend", ICAL.Time.fromDateString(addDays(dayOfTime(t), Math.max(1, daysBetween(first.day, end.day)))));
+    return;
+  }
+  // The length of the first occurrence, kept in the clock of this one (ical.js cannot subtract DATE values).
+  const lengthMs = first.ms !== null && end?.ms != null ? end.ms - first.ms : 3_600_000;
+  const movedEnd = t.clone();
+  movedEnd.addDuration(ICAL.Duration.fromSeconds(Math.max(1, Math.round(lengthMs / 1000))));
+  zoned(copy.addPropertyWithValue("dtend", movedEnd));
+}
+
+/**
  * The VEVENT of one occurrence changed on its own, made from the series when it does not exist
- * yet. Changes to it leave the other occurrences alone.
+ * yet: a copy of the series with the times of that occurrence. Changes to it leave the other
+ * occurrences alone.
  */
 export function ensureException(res: EventResource, key: string, userTz: string): ICAL.Component {
   const existing = res.exceptions.find((ex) => occurrenceKey(readTime(ex.getFirstProperty("recurrence-id"), userTz)) === key);
@@ -339,6 +390,7 @@ export function ensureException(res: EventResource, key: string, userTz: string)
   const prop = copy.addPropertyWithValue("recurrence-id", t.clone());
   const tzid = res.master.getFirstProperty("dtstart")?.getParameter("tzid");
   if (!t.isDate && tzid) prop.setParameter("tzid", tzid);
+  moveOntoOccurrence(copy, res.master, t, userTz);
   res.calendar.addSubcomponent(copy);
   res.exceptions.push(copy);
   return copy;

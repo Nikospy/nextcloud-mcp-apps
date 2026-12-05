@@ -202,8 +202,11 @@ export function setTextList(component: ICAL.Component, name: string, values: str
 /**
  * Reads the VALARMs of an event or reminder. `base` is the moment a relative alarm counts from
  * (the start of an event; the due date, else the start, of a reminder).
+ * `fixedAsOffset`: the alarms of a reminder are all stored with a fixed time (writeReminderAlarms),
+ * and what was meant is "so many minutes before" — so a fixed time is read as that. For an event a
+ * fixed time stays a fixed time: it does not move when the event does.
  */
-export function readAlarms(component: ICAL.Component, userTz: string, base: number | null): NcAlarm[] {
+export function readAlarms(component: ICAL.Component, userTz: string, base: number | null, fixedAsOffset = false): NcAlarm[] {
   const out: NcAlarm[] = [];
   for (const valarm of component.getAllSubcomponents("valarm")) {
     const action = (String(valarm.getFirstPropertyValue("action") ?? "DISPLAY").toUpperCase() || "DISPLAY") as AlarmAction;
@@ -214,7 +217,8 @@ export function readAlarms(component: ICAL.Component, userTz: string, base: numb
       out.push({ action, related, minutesBefore: -Math.round(value.toSeconds() / 60), at: null });
     } else if (isTime(value)) {
       const at = readTime(trigger, userTz)?.ms ?? null;
-      out.push({ action, related: "start", minutesBefore: at !== null && base !== null ? Math.round((base - at) / 60000) : null, at: at !== null ? toZonedIso(at, userTz) : null });
+      const minutesBefore = fixedAsOffset && at !== null && base !== null ? Math.round((base - at) / 60000) : null;
+      out.push({ action, related: "start", minutesBefore, at: at !== null ? toZonedIso(at, userTz) : null });
     }
   }
   return out;

@@ -69,8 +69,8 @@ export function readTodo(res: TodoResource, userTz: string): NcReminder {
     start: displayTime(start, userTz),
     due: displayTime(due, userTz),
     categories: listText(todo, "categories"),
-    // An alarm on a reminder counts from the due date, else from the start.
-    alarms: readAlarms(todo, userTz, anchorMs(due ?? start, userTz)),
+    // An alarm on a reminder counts from the due date, else from the start; all are stored with a fixed time.
+    alarms: readAlarms(todo, userTz, anchorMs(due ?? start, userTz), true),
     created: createdAt !== null ? toZonedIso(createdAt, userTz) : null,
     href: res.href,
     etag: res.etag,

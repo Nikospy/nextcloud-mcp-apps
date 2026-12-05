@@ -17,9 +17,7 @@ import { toCalDavUtc } from "../domain/dates.js";
 import { VERSION } from "../version.js";
 import {
   attribute,
-  child,
   childElements,
-  childText,
   type DavResponse,
   davError,
   descendants,
@@ -30,7 +28,7 @@ import {
   normalizeHref,
   parseMultiStatus,
 } from "./dav.js";
-import { buildEvent, ensureException, excludeOccurrence, expandEvent, isRecurring, patchEvent, readEvent, readEventResource, type EventResource } from "./events.js";
+import { buildEvent, ensureException, excludeOccurrence, expandEvent, findOccurrence, isRecurring, patchEvent, readEvent, readEventResource, type EventResource } from "./events.js";
 import { buildTodo, patchTodo, readTodo, readTodoResource, type TodoResource } from "./todos.js";
 import type { CalendarInput, CalendarComponent, EventInput, EventPatch, NcCalendar, NcEvent, NcOccurrence, NcReminder, ReminderInput, ReminderPatch } from "./types.js";
 
@@ -107,6 +105,8 @@ export class NextcloudClient {
   private homeHref: string | null = null;
   /** "calendarId/uid" → href, remembered from the listings that showed the object. */
   private hrefs = new Map<string, string>();
+  /** "VEVENT/uid" → calendarId: where an object was seen, so that tools can name it by its UID alone. */
+  private owners = new Map<string, string>();
   /** The user's timezone: what floating times and whole days mean. */
   readonly timezone: string;
 
@@ -244,14 +244,15 @@ export class NextcloudClient {
     return calendar;
   }
 
-  /** A calendar (for events) or a reminder list. */
+  /** A calendar (for events) or a reminder list. Its id is a name made of its title that no other calendar holds. */
   async createCalendar(input: CalendarInput): Promise<NcCalendar> {
     const home = await this.calendarHome();
     const taken = new Set((await this.listCalendars()).map((c) => c.id));
-    let id = input.id ?? slugify(input.title);
-    if (!id) id = "calendar";
-    // A name that is taken, or in the trash, gets a short suffix instead of a clash.
-    if (taken.has(id)) id = `${id}-${randomBytes(4).toString("hex")}`;
+    let base = input.id ?? slugify(input.title);
+    if (!base) base = "calendar";
+    let id = base;
+    // A name that is taken gets a short suffix instead of a clash.
+    if (taken.has(id)) id = `${base}-${randomBytes(4).toString("hex")}`;
     const component = input.kind === "reminders" ? "VTODO" : "VEVENT";
     const body = `<?xml version="1.0" encoding="utf-8"?>
 <C:mkcalendar xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav" xmlns:I="http://apple.com/ns/ical/">
@@ -261,8 +262,16 @@ export class NextcloudClient {
     ${input.color ? `<I:calendar-color>${input.color.toLowerCase()}</I:calendar-color>` : ""}
   </D:prop></D:set>
 </C:mkcalendar>`;
-    const path = `${home}${encodeSegment(id)}/`;
-    await this.dav("MKCALENDAR", path, { body, headers: { "Content-Type": XML } });
+    // A calendar in the trash still holds its name although no listing shows it (Sabre answers 405):
+    // the name gets a suffix, as often as it takes.
+    let path = `${home}${encodeSegment(id)}/`;
+    for (let attempt = 0; ; attempt++) {
+      const reply = await this.dav("MKCALENDAR", path, { body, headers: { "Content-Type": XML }, allowStatus: [405] });
+      if (reply.status !== 405) break;
+      if (attempt >= 3) throw davError(405, reply.text);
+      id = `${base}-${randomBytes(4).toString("hex")}`;
+      path = `${home}${encodeSegment(id)}/`;
+    }
     // Nextcloud answers 201 at once, but the collection can take a moment to show up in listings.
     for (let attempt = 0; ; attempt++) {
       const found = (await this.listCalendars(true)).find((c) => c.id === id);
@@ -327,6 +336,7 @@ export class NextcloudClient {
       for (const r of responses) {
         const res = readEventResource({ calendarId: calendar.id, href: normalizeHref(r.href), etag: unquote(r.text("getetag")) }, r.text("calendar-data") ?? "");
         this.hrefs.set(`${calendar.id}/${res.uid}`, res.href);
+        this.owners.set(`VEVENT/${res.uid}`, calendar.id);
         occurrences.push(...expandEvent(res, window, this.timezone));
       }
     }
@@ -336,6 +346,11 @@ export class NextcloudClient {
   /** The event (the series, for a repeating one). */
   async getEvent(calendarId: string, uid: string): Promise<NcEvent> {
     return readEvent(await this.loadEvent(calendarId, uid), this.timezone);
+  }
+
+  /** One happening of a repeating event, named by the recurrence_id a tool gives (null when the series has no such happening). */
+  async getOccurrence(calendarId: string, uid: string, occurrence: string): Promise<NcOccurrence | null> {
+    return findOccurrence(await this.loadEvent(calendarId, uid), occurrenceKeyOf(occurrence), this.timezone);
   }
 
   private async loadEvent(calendarId: string, uid: string): Promise<EventResource> {
@@ -352,7 +367,10 @@ export class NextcloudClient {
     await this.writableCalendar(calendarId, "VEVENT");
     const href = `${await this.collectionPath(calendarId)}${encodeSegment(uid)}.ics`;
     const reply = await this.dav("PUT", href, { body: buildEvent(input, uid, this.timezone).toString(), headers: { "Content-Type": ICAL, "If-None-Match": "*" }, allowStatus: [412] });
-    if (reply.status !== 412) this.hrefs.set(`${calendarId}/${uid}`, href);
+    if (reply.status !== 412) {
+      this.hrefs.set(`${calendarId}/${uid}`, href);
+      this.owners.set(`VEVENT/${uid}`, calendarId);
+    }
     return { event: await this.getEvent(calendarId, uid), created: reply.status !== 412 };
   }
 
@@ -423,6 +441,7 @@ export class NextcloudClient {
       for (const r of responses) {
         const res = readTodoResource({ calendarId: list.id, href: normalizeHref(r.href), etag: unquote(r.text("getetag")) }, r.text("calendar-data") ?? "");
         this.hrefs.set(`${list.id}/${res.uid}`, res.href);
+        this.owners.set(`VTODO/${res.uid}`, list.id);
         reminders.push(readTodo(res, this.timezone));
       }
     }
@@ -448,7 +467,10 @@ export class NextcloudClient {
     await this.writableCalendar(listId, "VTODO");
     const href = `${await this.collectionPath(listId)}${encodeSegment(uid)}.ics`;
     const reply = await this.dav("PUT", href, { body: buildTodo(input, uid, this.timezone).toString(), headers: { "Content-Type": ICAL, "If-None-Match": "*" }, allowStatus: [412] });
-    if (reply.status !== 412) this.hrefs.set(`${listId}/${uid}`, href);
+    if (reply.status !== 412) {
+      this.hrefs.set(`${listId}/${uid}`, href);
+      this.owners.set(`VTODO/${uid}`, listId);
+    }
     return { reminder: await this.getReminder(listId, uid), created: reply.status !== 412 };
   }
 
@@ -471,6 +493,41 @@ export class NextcloudClient {
 
   // ---------------------------------------------------------------- finding objects
 
+  /**
+   * The calendar or list an object with this UID is in. `hint` is a calendar the caller names;
+   * without one, the calendar the object was seen in is used, and failing that every calendar that
+   * takes this kind of item is searched. An object that lies in several is an error naming them.
+   */
+  async findCalendar(uid: string, component: "VEVENT" | "VTODO", hint?: string | null): Promise<string> {
+    if (hint) return hint;
+    const key = `${component}/${uid}`;
+    const remembered = this.owners.get(key);
+    if (remembered) return remembered;
+    const kind = component === "VEVENT" ? "event" : "reminder";
+    const home = component === "VEVENT" ? "calendar" : "list";
+    const candidates = (await this.listCalendars()).filter((c) => c.components.includes(component));
+    const found: string[] = [];
+    await Promise.all(
+      candidates.map(async (calendar) => {
+        try {
+          if ((await this.report(calendar.id, component)).some((r) => this.uidOf(r.text("calendar-data") ?? "") === uid)) found.push(calendar.id);
+        } catch (err) {
+          // One calendar that cannot be read must not hide the object; an account that is not let in concerns all of them.
+          if (!(err instanceof NextcloudError) || ["auth_failed", "unreachable", "timeout", "connection_refused"].includes(err.code)) throw err;
+        }
+      }),
+    );
+    if (found.length === 1) {
+      this.owners.set(key, found[0]);
+      return found[0];
+    }
+    if (found.length > 1) {
+      throw new NextcloudError(`The UID "${uid}" is in more than one ${home}: ${found.join(", ")}. Say which one with the calendar parameter.`, "ambiguous_uid");
+    }
+    const known = candidates.map((c) => `${c.title} (${c.id})`).join(", ");
+    throw new NextcloudError(`There is no ${kind} with the UID "${uid}" in any ${home} this account can read. Known: ${known || "none"}.`, "not_found");
+  }
+
   /** REPORT calendar-data of one calendar: all objects, or those of one component type in a time window. */
   private async report(calendarId: string, component: "VEVENT" | "VTODO", range?: { from: number; to: number }): Promise<DavResponse[]> {
     const filter = component === "VEVENT" && range ? `<C:comp-filter name="VEVENT"><C:time-range start="${toCalDavUtc(range.from)}" end="${toCalDavUtc(range.to)}"/></C:comp-filter>` : `<C:comp-filter name="${component}"/>`;
@@ -492,11 +549,13 @@ export class NextcloudClient {
     const probe = await this.dav("GET", href, { allowStatus: [404] });
     if (probe.status === 200 && this.uidOf(probe.text) === uid) {
       this.hrefs.set(key, href);
+      this.owners.set(`${component}/${uid}`, calendarId);
       return href;
     }
     const listed = (await this.report(calendarId, component)).find((r) => this.uidOf(r.text("calendar-data") ?? "") === uid);
     if (!listed) throw new NextcloudError(`There is no ${component === "VEVENT" ? "event" : "reminder"} with the UID "${uid}" in this ${component === "VEVENT" ? "calendar" : "list"}.`, "not_found");
     this.hrefs.set(key, normalizeHref(listed.href));
+    this.owners.set(`${component}/${uid}`, calendarId);
     return normalizeHref(listed.href);
   }
 

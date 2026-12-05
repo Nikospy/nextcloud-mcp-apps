@@ -14,6 +14,7 @@ export type NextcloudErrorCode =
   | "unsupported_list"
   | "list_not_found"
   | "list_read_only"
+  | "ambiguous_uid"
   | "not_found"
   | "conflict"
   | "duplicate_uid"

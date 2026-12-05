@@ -124,7 +124,7 @@ export interface NcReminder {
   url: string | null;
   status: ReminderStatus;
   completedAt: string | null;
-  /** 0 = none, 1-4 low, 5 medium, 6-9 urgent. */
+  /** 0 = none, 1-4 high, 5 medium, 6-9 low: RFC 5545's scale, as the Nextcloud Tasks app shows it (the smaller, the more important). */
   priority: number;
   /** 0-100. */
   percent: number;
