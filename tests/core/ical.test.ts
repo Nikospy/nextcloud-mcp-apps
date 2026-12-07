@@ -260,6 +260,44 @@ describe("reminders", () => {
     expect(line(buildTodo({ title: "x", due: { day: "2026-10-10" }, alarms: [{ minutesBefore: 0 }] }, "t@x", TZ).toString(), "TRIGGER")).toBe("TRIGGER;VALUE=DATE-TIME:20261010T070000Z");
   });
 
+  it("moves a reminder's alarms with the day they count from", () => {
+    const res = readTodoResource(listRef, buildTodo({ ...base, alarms: [{ minutesBefore: 1440 }, { minutesBefore: 0 }] }, "t@x", TZ).toString());
+    const alarms = () => readTodo(res, TZ).alarms.map((a) => [a.minutesBefore, a.at]);
+    // A week later: a day before is still a day before.
+    patchTodo(res, { due: { ms: ms("2026-10-17T09:00:00+02:00") } }, TZ);
+    expect(alarms()).toEqual([
+      [1440, "2026-10-16T09:00:00+02:00"],
+      [0, "2026-10-17T09:00:00+02:00"],
+    ]);
+    // Only the start moves, and the due date is what the alarms count from: they stay.
+    patchTodo(res, { start: { ms: ms("2026-10-11T09:00:00+02:00") } }, TZ);
+    expect(alarms()).toEqual([
+      [1440, "2026-10-16T09:00:00+02:00"],
+      [0, "2026-10-17T09:00:00+02:00"],
+    ]);
+    // No due date any more: the start is what they count from.
+    patchTodo(res, { due: null }, TZ);
+    expect(alarms()).toEqual([
+      [1440, "2026-10-10T09:00:00+02:00"],
+      [0, "2026-10-11T09:00:00+02:00"],
+    ]);
+    // Alarms given with the change replace the old ones, where the due date is then.
+    patchTodo(res, { due: { ms: ms("2026-10-20T09:00:00+02:00") }, alarms: [{ minutesBefore: 60 }] }, TZ);
+    expect(alarms()).toEqual([[60, "2026-10-20T08:00:00+02:00"]]);
+    // A day without a time stands for nine in the morning.
+    patchTodo(res, { due: { day: "2026-10-21" } }, TZ);
+    expect(alarms()).toEqual([[60, "2026-10-21T08:00:00+02:00"]]);
+
+    // An alarm another app stored relative to the due date follows it by itself, and stays relative.
+    const foreign = readTodoResource(
+      listRef,
+      ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Nextcloud Tasks//EN", "BEGIN:VTODO", "UID:f@x", "SUMMARY:Water", "DTSTART;VALUE=DATE:20261010", "DUE;VALUE=DATE:20261010", "BEGIN:VALARM", "ACTION:DISPLAY", "TRIGGER:-PT15M", "DESCRIPTION:Water", "END:VALARM", "END:VTODO", "END:VCALENDAR"].join("\r\n"),
+    );
+    patchTodo(foreign, { due: { ms: ms("2026-10-17T09:00:00+02:00") } }, TZ);
+    expect(line(foreign.calendar.toString(), "TRIGGER")).toBe("TRIGGER:-PT15M");
+    expect(readTodo(foreign, TZ).alarms).toEqual([{ action: "DISPLAY", related: "start", minutesBefore: 15, at: null }]);
+  });
+
   it("keeps a day without a time a DATE, and refuses a due date that is not after the start", () => {
     const ical = buildTodo({ title: "x", start: { day: "2026-12-01" }, due: { day: "2026-12-05" }, categories: ["home", "work, urgent"] }, "t@x", TZ).toString();
     expect(line(ical, "DTSTART")).toBe("DTSTART;VALUE=DATE:20261201");

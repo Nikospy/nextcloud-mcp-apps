@@ -5,7 +5,8 @@
  *  - Date-times are written in UTC; a day without a time stays a DATE value.
  *  - STATUS, COMPLETED and PERCENT-COMPLETE follow the Tasks app: NEEDS-ACTION at 0%, IN-PROCESS
  *    between, COMPLETED at 100%.
- *  - Alarms are stored with an absolute time, see writeReminderAlarms.
+ *  - Alarms are stored with an absolute time (see writeReminderAlarms) and move along when the
+ *    due date does (see shiftReminderAlarms).
  *  - Sabre refuses a DUE that is not after DTSTART, so that is checked before anything is sent.
  */
 import ICAL from "ical.js";
@@ -22,6 +23,7 @@ import {
   readTime,
   setText,
   setTextList,
+  shiftReminderAlarms,
   textOf,
   touch,
   utcNow,
@@ -116,6 +118,8 @@ function reopen(todo: ICAL.Component): void {
 
 /** Applies the fields a create and an update share. Fields that are undefined stay as they are. */
 function applyFields(todo: ICAL.Component, patch: ReminderPatch, userTz: string): void {
+  const anchor = () => readTime(todo.getFirstProperty("due"), userTz) ?? readTime(todo.getFirstProperty("dtstart"), userTz);
+  const anchorBefore = anchor();
   if (patch.start !== undefined) setDate(todo, "dtstart", patch.start);
   if (patch.due !== undefined) setDate(todo, "due", patch.due);
   if (patch.start !== undefined || patch.due !== undefined) assertDueAfterStart(todo, userTz);
@@ -136,9 +140,8 @@ function applyFields(todo: ICAL.Component, patch: ReminderPatch, userTz: string)
   }
 
   if (patch.categories !== undefined) setTextList(todo, "categories", patch.categories.map((c) => c.trim()).filter(Boolean));
-  if (patch.alarms !== undefined) {
-    writeReminderAlarms(todo, patch.alarms, userTz, readTime(todo.getFirstProperty("due"), userTz) ?? readTime(todo.getFirstProperty("dtstart"), userTz));
-  }
+  if (patch.alarms !== undefined) writeReminderAlarms(todo, patch.alarms, userTz, anchor());
+  else shiftReminderAlarms(todo, userTz, anchorBefore, anchor());
 }
 
 /** A new reminder as a VCALENDAR. */

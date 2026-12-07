@@ -252,6 +252,7 @@ export function writeEventAlarms(vevent: ICAL.Component, alarms: AlarmInput[] | 
  * Apple Reminders stores them, so phones synced over CalDAV notify at exactly that moment.
  * A relative alarm counts from the due date, else the start.
  */
+
 export function writeReminderAlarms(vtodo: ICAL.Component, alarms: AlarmInput[] | undefined, userTz: string, anchor: ReadTime | null): void {
   for (const valarm of vtodo.getAllSubcomponents("valarm")) vtodo.removeSubcomponent(valarm);
   for (const alarm of alarms ?? []) {
@@ -265,4 +266,22 @@ export function writeReminderAlarms(vtodo: ICAL.Component, alarms: AlarmInput[] 
     addTime(valarm, "trigger", { ms }, { kind: "utc" }, userTz);
     vtodo.addSubcomponent(valarm);
   }
+}
+
+/**
+ * The alarms a reminder has keep their distance to what they count from when that moves: a new
+ * due date, or the start once there is no due date. An absolute time does not move by itself,
+ * so it is written again; an alarm another app stored relative to the due date already follows it.
+ */
+export function shiftReminderAlarms(vtodo: ICAL.Component, userTz: string, before: ReadTime | null, after: ReadTime | null): void {
+  const from = anchorMs(before, userTz);
+  const to = anchorMs(after, userTz);
+  if (from === null || to === null || from === to) return;
+  const valarms = vtodo.getAllSubcomponents("valarm");
+  readAlarms(vtodo, userTz, from, true).forEach((alarm, i) => {
+    if (alarm.at === null || alarm.minutesBefore === null) return;
+    const valarm = valarms[i]!;
+    valarm.removeAllProperties("trigger");
+    addTime(valarm, "trigger", { ms: to - Math.round(alarm.minutesBefore * 60000) }, { kind: "utc" }, userTz);
+  });
 }
