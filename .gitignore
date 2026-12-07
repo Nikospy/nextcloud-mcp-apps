@@ -9,7 +9,8 @@ coverage/
 .DS_Store
 test-results/
 tests/e2e/.host/
-# Private working notes for agents (local paths, hosts)
+# Private working notes for agents and the deployment instructions (local paths, hosts)
 HANDOFF.md
 QUESTIONS.md
 REPORT.md
+DEPLOY.md
