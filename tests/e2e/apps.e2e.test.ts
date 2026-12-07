@@ -98,6 +98,9 @@ const IN_WEEK = ".cal-week:nth-child(3) ";
 
 /** Presses on an element, moves by the given distance and lets go. */
 async function dragBy(page: Page, frame: FrameLocator, source: string, dx: number, dy: number) {
+  // Late in the day the week opens on the evening, so an event in the morning has to come into
+  // view first, and into the middle of it: the row of day names sticks to the top and would take the press.
+  await frame.locator(source).first().evaluate((el) => el.scrollIntoView({ block: "center", inline: "nearest" }));
   const box = await frame.locator(source).first().boundingBox();
   if (!box) throw new Error(`Cannot find ${source}`);
   await page.mouse.move(box.x + box.width / 2, box.y + Math.min(box.height / 2, 12));
