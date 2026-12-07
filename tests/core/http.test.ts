@@ -81,6 +81,28 @@ describe("HTTP transport", () => {
     expect((await r.json()).error.message).toMatch(/stateless/);
   });
 
+  it("answers on /mcp/streamable as on /mcp: the path the previous server had", async () => {
+    const url = await start({ authToken: "secret-token" });
+    const headers = { authorization: "Bearer secret-token", "mcp-session-id": "a-session-from-the-previous-server", "mcp-protocol-version": "2025-06-18" };
+    // A client that still has the old path and sends a session id gets a real answer from the stateless server.
+    const list = await rpc(`${url}/mcp/streamable`, "tools/list", headers);
+    expect(list.status).toBe(200);
+    expect(list.body.result?.tools?.map((t) => (t as { name: string }).name).sort()).toEqual([...ALL_TOOL_NAMES].sort());
+    const call = await fetch(`${url}/mcp/streamable`, {
+      method: "POST",
+      headers: { "content-type": "application/json", accept: "application/json, text/event-stream", ...headers },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "nextcloud_workspace_metadata", arguments: {} } }),
+    });
+    // The request reached the tools (which answer with an error here: this test has no Nextcloud).
+    expect(call.status).toBe(200);
+    expect(await call.text()).toContain("nextcloud_workspace_metadata");
+    expect((await rpc(`${url}/mcp/streamable`, "tools/list")).status).toBe(401);
+    expect((await rpc(`${url}/mcp/streamable`, "tools/list", { authorization: "Bearer wrong" })).status).toBe(401);
+    const get = await fetch(`${url}/mcp/streamable`, { headers });
+    expect(get.status).toBe(405);
+    expect(get.headers.get("allow")).toBe("POST");
+  });
+
   it("is open without a token, for local use", async () => {
     const url = await start({ authToken: "" });
     expect((await rpc(`${url}/mcp`, "tools/list")).status).toBe(200);

@@ -13,7 +13,7 @@ export interface Config {
   nextcloudUser: string;
   /** App password of the shared account (Nextcloud → Settings → Security → Devices & sessions). */
   nextcloudAppPassword: string;
-  /** Bearer token clients must send to the HTTP transport. Empty = no auth (local use only). */
+  /** Bearer token clients must send to the HTTP transport. Empty = no auth (local use only). API_TOKEN is accepted as its old name. */
   authToken: string;
   port: number;
   host: string;
@@ -72,7 +72,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     nextcloudUrl,
     nextcloudUser: clean(env.NEXTCLOUD_USER),
     nextcloudAppPassword: clean(env.NEXTCLOUD_APP_PASSWORD),
-    authToken: clean(env.MCP_AUTH_TOKEN),
+    // API_TOKEN is what the previous server called it: still accepted, so existing clients keep working.
+    authToken: clean(env.MCP_AUTH_TOKEN || env.API_TOKEN),
     port: Number(clean(env.PORT)) || 3000,
     host: clean(env.HOST) || "127.0.0.1",
     allowedHosts: clean(env.ALLOWED_HOSTS)

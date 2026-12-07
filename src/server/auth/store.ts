@@ -30,7 +30,8 @@ export interface Grant {
   instanceUrl: string;
   /** Encrypted Nextcloud app password. */
   tokenEnc: string;
-  user: { id: string; username: string; name: string };
+  /** Null when Nextcloud would not say who the app password belongs to. */
+  user: { id: string | null; username: string; name: string };
   created: number;
   lastUsed: number;
 }

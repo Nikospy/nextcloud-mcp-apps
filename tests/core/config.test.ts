@@ -36,6 +36,11 @@ describe("loadConfig", () => {
     expect(c).toMatchObject({ nextcloudUser: "alice", nextcloudAppPassword: "app-pass", authToken: "tok", timezone: "Europe/Berlin", port: 4000, host: "127.0.0.1" });
   });
 
+  it("takes API_TOKEN, the previous server's name for the bearer token, when MCP_AUTH_TOKEN is not set", () => {
+    expect(loadConfig({ API_TOKEN: "old-name" }).authToken).toBe("old-name");
+    expect(loadConfig({ MCP_AUTH_TOKEN: "new-name", API_TOKEN: "old-name" }).authToken).toBe("new-name");
+  });
+
   it("turns OAuth on with PUBLIC_URL, unless OAUTH=off", () => {
     expect(loadConfig({}).oauth.enabled).toBe(false);
     expect(loadConfig({ PUBLIC_URL: "https://mcp.example.com/mcp" }).oauth.enabled).toBe(true);

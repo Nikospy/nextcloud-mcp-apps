@@ -1,19 +1,23 @@
 /**
- * Streamable HTTP transport, stateless: a fresh McpServer per request.
+ * Streamable HTTP transport, stateless: a fresh McpServer per request, on /mcp and on
+ * /mcp/streamable (the path the previous server answered on, kept as an alias).
  *
  * Who the request acts as:
- * - `Authorization: Bearer <MCP_AUTH_TOKEN>` → the shared account (NEXTCLOUD_URL + NEXTCLOUD_USER).
- * - no MCP_AUTH_TOKEN → the shared account without auth (local use only).
- * Anything else gets 401.
+ * - `Authorization: Bearer <MCP_AUTH_TOKEN>` (or API_TOKEN, its old name) → the shared account.
+ * - an OAuth access token (when PUBLIC_URL is set) → the Nextcloud account the user signed in with.
+ * - no MCP_AUTH_TOKEN and no OAuth → the shared account without auth (local use only).
+ * Anything else gets 401, with an OAuth challenge when OAuth is on.
  */
 import { timingSafeEqual } from "node:crypto";
 import type { Server } from "node:http";
-import { createMcpExpressApp } from "@modelcontextprotocol/express";
+import { createMcpExpressApp, getOAuthProtectedResourceMetadataUrl, requireBearerAuth } from "@modelcontextprotocol/express";
 import { NodeStreamableHTTPServerTransport } from "@modelcontextprotocol/node";
 import type { NextFunction, Request, Response } from "express";
 import type { Config } from "./config.js";
 import type { ToolContext } from "./context.js";
 import { loadUiHtml } from "./apps/register.js";
+import { MCP_ALIAS, createOAuth } from "./auth/oauth.js";
+import { AuthStore } from "./auth/store.js";
 import { logger } from "./logger.js";
 import { createServer } from "./server.js";
 import { VERSION } from "./version.js";
@@ -29,8 +33,22 @@ export async function startHttp(config: Config, shared: ToolContext | undefined)
     host: config.host,
     ...(config.allowedHosts.length ? { allowedHosts: config.allowedHosts } : {}),
   });
-  // Client IPs from a reverse proxy or tunnel on a private network.
+  // Client IPs (for sign-in rate limits) from a reverse proxy or tunnel on a private network.
   app.set("trust proxy", process.env.TRUST_PROXY ?? "loopback, linklocal, uniquelocal");
+
+  const oauth = config.oauth.enabled
+    ? createOAuth({
+        config,
+        store: new AuthStore(config.oauth.dataDir, config.oauth.secret || undefined),
+        publicUrl: config.publicUrl,
+        fixedInstance: config.nextcloudUrl || null,
+        allowPrivateInstances: config.oauth.allowPrivateInstances,
+        insecure: config.oauth.insecure,
+      })
+    : undefined;
+  if (oauth) app.use(oauth.router);
+  const metadataUrl = oauth ? getOAuthProtectedResourceMetadataUrl(oauth.resourceUrl) : "";
+  const oauthBearer = oauth ? requireBearerAuth({ verifier: oauth.verifier, resourceMetadataUrl: metadataUrl, expectedResource: oauth.resourceUrl }) : undefined;
 
   // CORS for browser-based clients (MCP Inspector, web hosts). Off unless CORS_ORIGINS is set.
   const corsOrigins = (process.env.CORS_ORIGINS ?? "").split(",").map((o) => o.trim()).filter(Boolean);
@@ -73,6 +91,20 @@ export async function startHttp(config: Config, shared: ToolContext | undefined)
       res.locals.ctx = shared;
       return next();
     }
+    if (oauth && oauthBearer) {
+      return oauthBearer(req, res, () => {
+        const ctx = oauth.contextFor(String(req.auth?.extra?.grantId ?? ""));
+        if (!ctx) {
+          res
+            .status(401)
+            .set("WWW-Authenticate", `Bearer error="invalid_token", error_description="Sign in again", resource_metadata="${metadataUrl}"`)
+            .json({ error: "invalid_token", error_description: "Sign in again" });
+          return;
+        }
+        res.locals.ctx = ctx;
+        next();
+      });
+    }
     if (shared && !config.authToken) {
       res.locals.ctx = shared;
       return next();
@@ -113,6 +145,10 @@ export async function startHttp(config: Config, shared: ToolContext | undefined)
   app.post("/mcp", auth, handle);
   app.get("/mcp", auth, methodNotAllowed);
   app.delete("/mcp", auth, methodNotAllowed);
+  // The previous server's path: an alias of /mcp, for clients that still have it configured.
+  app.post(MCP_ALIAS, auth, handle);
+  app.get(MCP_ALIAS, auth, methodNotAllowed);
+  app.delete(MCP_ALIAS, auth, methodNotAllowed);
   if (allowPathToken) {
     app.post("/mcp/:token", auth, handle);
     app.get("/mcp/:token", auth, methodNotAllowed);
@@ -125,10 +161,12 @@ export async function startHttp(config: Config, shared: ToolContext | undefined)
   const port = address && typeof address === "object" ? address.port : config.port;
   logger.info("nextcloud-mcp-apps listening", {
     url: `http://${config.host}:${port}/mcp`,
-    auth: !shared ? "none" : config.authToken ? "bearer" : "none",
+    auth: [shared && config.authToken && "bearer", oauth && "oauth", shared && !config.authToken && !oauth && "none"].filter(Boolean).join("+") || "none",
     nextcloud: config.nextcloudUrl || "entered by each user",
+    ...(oauth ? { publicUrl: config.publicUrl } : {}),
   });
-  if (!config.authToken && !["127.0.0.1", "localhost", "::1"].includes(config.host)) {
+  if (oauth && shared && !config.authToken) logger.warn("NEXTCLOUD_APP_PASSWORD is set but unused: with OAuth on, the shared account needs MCP_AUTH_TOKEN.");
+  if (!oauth && !config.authToken && !["127.0.0.1", "localhost", "::1"].includes(config.host)) {
     logger.warn("MCP_AUTH_TOKEN is not set while listening on a public interface: anyone who can reach this port can use the shared Nextcloud account.");
   }
   return server;

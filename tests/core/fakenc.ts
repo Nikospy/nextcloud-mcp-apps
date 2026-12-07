@@ -43,6 +43,8 @@ export interface FakeNextcloud {
   /** Intercepts the next request that matches, runs `run`, and then handles the request as usual. */
   hook: (when: (call: FakeCall) => boolean, run: () => void) => { consumed: () => boolean };
   callsOf: (method: string) => FakeCall[];
+  /** Answers one request of the fake, for serving it over HTTP or composing it into a larger stand-in. */
+  router: Router;
   /** The core tools against this fake: `call(name, args)` the way the SDK would. */
   tools: () => { call: (name: string, args?: Record<string, unknown>) => Promise<ToolAnswer> };
   /** Another client over the same server, with nothing remembered: a fresh process, or another user of it. */
@@ -156,5 +158,5 @@ export function nextcloud(extra: Router = () => undefined, collections: FakeColl
   const config = testConfig();
   const newClient = () => new NextcloudClient(config.nextcloudUrl, config.nextcloudUser, config.nextcloudAppPassword, { fetchImpl, retries: 0, timezone: config.timezone });
   const client = newClient();
-  return { client, config, calls, collections, objects, hook, callsOf: (method) => calls.filter((c) => c.method === method), tools: () => captureTools(client, config), newClient };
+  return { client, config, calls, collections, objects, hook, router, callsOf: (method) => calls.filter((c) => c.method === method), tools: () => captureTools(client, config), newClient };
 }
