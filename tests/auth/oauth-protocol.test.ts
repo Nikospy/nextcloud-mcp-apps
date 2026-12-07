@@ -10,7 +10,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Client, type OAuthClientProvider, StreamableHTTPClientTransport, UnauthorizedError } from "@modelcontextprotocol/client";
+import { Client, StreamableHTTPClientTransport, UnauthorizedError } from "@modelcontextprotocol/client";
 import express from "express";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createOAuth, isAllowedRedirect, redirectMatches } from "../../src/server/auth/oauth.js";
@@ -18,6 +18,7 @@ import { LOGIN_FLOW_TTL_MS, normalizeInstanceUrl } from "../../src/server/auth/n
 import { AuthStore } from "../../src/server/auth/store.js";
 import { startHttp } from "../../src/server/http.js";
 import { testConfig } from "../core/harness.js";
+import { memoryProvider } from "./provider.js";
 import { serveRouter, standInNextcloud, type StandIn } from "./standin.js";
 
 const REDIRECT = "http://127.0.0.1:47131/callback";
@@ -214,25 +215,8 @@ describe("rules", () => {
 
 describe("the official MCP client signs in and works", () => {
   it("does discovery, registration, sign-in, the code exchange and a tool call, through /mcp itself", async () => {
-    let authUrl: URL | undefined;
-    let verifier = "";
-    let info: Record<string, unknown> | undefined;
-    let tokens: Record<string, unknown> | undefined;
-    const provider: OAuthClientProvider = {
-      get redirectUrl() {
-        return REDIRECT;
-      },
-      get clientMetadata() {
-        return { client_name: "SDK test client", redirect_uris: [REDIRECT], grant_types: ["authorization_code", "refresh_token"], response_types: ["code"], token_endpoint_auth_method: "none" };
-      },
-      clientInformation: () => info as never,
-      saveClientInformation: (i) => void (info = i as never),
-      tokens: () => tokens as never,
-      saveTokens: (t) => void (tokens = t as never),
-      redirectToAuthorization: (url) => void (authUrl = url),
-      saveCodeVerifier: (v) => void (verifier = v),
-      codeVerifier: () => verifier,
-    };
+    const state = memoryProvider(REDIRECT, "SDK test client");
+    const provider = state.provider;
     // One Nextcloud: it is reached over HTTP, as a real one is.
     const nc = standInNextcloud();
     const ncServer = await serveRouter(nc.router);
@@ -253,10 +237,10 @@ describe("the official MCP client signs in and works", () => {
 
     const first = new StreamableHTTPClientTransport(url, { authProvider: provider });
     await expect(new Client({ name: "t", version: "1" }).connect(first)).rejects.toBeInstanceOf(UnauthorizedError);
-    expect(authUrl?.searchParams.get("code_challenge_method")).toBe("S256");
+    expect(state.authUrl?.searchParams.get("code_challenge_method")).toBe("S256");
 
     // The user opens the sign-in page and signs in on Nextcloud (the stand-in says yes).
-    const page = await get(authUrl!);
+    const page = await get(state.authUrl!);
     expect(page.page.login).toContain("/login/v2/flow/");
     nc.grant(flowNumber(page.page.login!));
     const back = await get(`${url.origin}/oauth/poll?pending=${encodeURIComponent(page.page.pending!)}`);
@@ -264,9 +248,11 @@ describe("the official MCP client signs in and works", () => {
     const returned = new URL(back.location!);
     expect(returned.href.startsWith(REDIRECT)).toBe(true);
     expect(returned.searchParams.get("iss")).toBe(url.origin);
-    expect(returned.searchParams.get("state")).toBe(authUrl!.searchParams.get("state"));
+    expect(returned.searchParams.get("state")).toBe(state.authUrl!.searchParams.get("state"));
+    // The client saw this authorization server at the redirect; the SDK checks on the return that it is the same.
+    expect(state.issuer).toBe(url.origin);
     await first.finishAuth(returned.searchParams);
-    expect(tokens?.access_token).toBeTruthy();
+    expect(state.tokens?.access_token).toBeTruthy();
 
     const client = new Client({ name: "t", version: "1" });
     await client.connect(new StreamableHTTPClientTransport(url, { authProvider: provider }));
@@ -284,7 +270,7 @@ describe("the official MCP client signs in and works", () => {
     // The alias of the old server answers with the same account.
     const alias = await fetch(`${url.origin}/mcp/streamable`, {
       method: "POST",
-      headers: { "content-type": "application/json", accept: "application/json, text/event-stream", authorization: `Bearer ${tokens!.access_token}` },
+      headers: { "content-type": "application/json", accept: "application/json, text/event-stream", authorization: `Bearer ${state.tokens!.access_token}` },
       body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} }),
     });
     expect(alias.status).toBe(200);

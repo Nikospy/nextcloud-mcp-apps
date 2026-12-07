@@ -16,9 +16,10 @@ import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type Browser, chromium, type Page } from "playwright";
-import { Client, type OAuthClientProvider, StreamableHTTPClientTransport, UnauthorizedError } from "@modelcontextprotocol/client";
+import { Client, StreamableHTTPClientTransport, UnauthorizedError } from "@modelcontextprotocol/client";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AuthStore, type Grant } from "../../src/server/auth/store.js";
+import { memoryProvider } from "./provider.js";
 
 const RUN = process.env.RUN_OAUTH === "1";
 const NC = (process.env.NEXTCLOUD_URL ?? "").replace(/\/+$/, "");
@@ -308,39 +309,24 @@ describe.skipIf(!RUN)("OAuth sign-in to a live Nextcloud", () => {
   });
 
   it("Login Flow v2 in a real browser: the official client connects, the user signs in on Nextcloud's page", async () => {
-    let authUrl: URL | undefined;
-    let verifier = "";
-    let info: Record<string, string> | undefined;
-    let tokens: Record<string, unknown> | undefined;
-    const provider: OAuthClientProvider = {
-      get redirectUrl() {
-        return REDIRECT;
-      },
-      get clientMetadata() {
-        return { client_name: "SDK test client", redirect_uris: [REDIRECT], grant_types: ["authorization_code", "refresh_token"], response_types: ["code"], token_endpoint_auth_method: "none" };
-      },
-      clientInformation: () => info as never,
-      saveClientInformation: (i) => void (info = i as never),
-      tokens: () => tokens as never,
-      saveTokens: (t) => void (tokens = t as never),
-      redirectToAuthorization: (url) => void (authUrl = url),
-      saveCodeVerifier: (v) => void (verifier = v),
-      codeVerifier: () => verifier,
-    };
+    const state = memoryProvider(REDIRECT, "SDK test client");
+    const provider = state.provider;
     const url = new URL(`http://127.0.0.1:${SINGLE}/mcp`);
     const first = new StreamableHTTPClientTransport(url, { authProvider: provider });
     await expect(new Client({ name: "t", version: "1" }).connect(first)).rejects.toBeInstanceOf(UnauthorizedError);
-    expect(authUrl?.searchParams.get("code_challenge_method")).toBe("S256");
+    expect(state.authUrl?.searchParams.get("code_challenge_method")).toBe("S256");
 
-    const { landed, consent } = await signInInBrowser(authUrl!);
+    const { landed, consent } = await signInInBrowser(state.authUrl!);
     expect(landed.href.startsWith(REDIRECT)).toBe(true);
     // Nextcloud's consent page names the application, from the User-Agent the flow started with.
     expect(consent).toContain("(nextcloud-mcp-apps)");
     const back = landed.searchParams;
-    expect(back.get("state")).toBe(authUrl!.searchParams.get("state"));
+    expect(back.get("state")).toBe(state.authUrl!.searchParams.get("state"));
     expect(back.get("iss")).toBe(`http://127.0.0.1:${SINGLE}`);
+    // The client saw this authorization server at the redirect; the SDK checks on the return that it is the same.
+    expect(state.issuer).toBe(`http://127.0.0.1:${SINGLE}`);
     await first.finishAuth(back);
-    expect(tokens?.access_token).toBeTruthy();
+    expect(state.tokens?.access_token).toBeTruthy();
 
     const client = new Client({ name: "t", version: "1" });
     await client.connect(new StreamableHTTPClientTransport(url, { authProvider: provider }));
@@ -352,7 +338,7 @@ describe.skipIf(!RUN)("OAuth sign-in to a live Nextcloud", () => {
     await client.close();
 
     // The server works with an app password Nextcloud issued for it, and that password works.
-    const kept = keptPassword(SINGLE, info!.client_id);
+    const kept = keptPassword(SINGLE, state.clientInformation!.client_id);
     expect(kept).toBeTruthy();
     expect(kept).not.toBe(PASSWORD);
     expect(await passwordWorks(kept!)).toBe(true);
