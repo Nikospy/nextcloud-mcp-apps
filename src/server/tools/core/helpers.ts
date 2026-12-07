@@ -50,6 +50,10 @@ export const NEXTCLOUD_HINTS: ErrorHints = {
   precondition_failed: ["Someone else changed this item in the meantime. Read it again and apply the change to what is there now."],
   locked: ["The item is locked in Nextcloud; try again in a moment."],
   insufficient_storage: ["Nextcloud has no space left; the user has to free some."],
+  rate_limited: ["Nextcloud limits how many calendars an account can make in an hour. Use a calendar that exists (nextcloud_workspace_metadata lists them), or try again later."],
+  calendar_limit: [
+    "Nextcloud counts the calendars in its calendar trash too. Empty it in the Calendar app (Deleted calendars), or delete a calendar; the administrator of Nextcloud can raise the limit.",
+  ],
 };
 
 export function pickHints(err: unknown, hints: ErrorHints): string[] {

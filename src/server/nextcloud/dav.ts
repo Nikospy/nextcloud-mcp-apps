@@ -31,6 +31,8 @@ export type NextcloudErrorCode =
   | "invalid_response"
   | "invalid_input"
   | "alarm_requires_due"
+  | "rate_limited"
+  | "calendar_limit"
   | "unknown_error"
   | `http_${number}`;
 
@@ -70,6 +72,12 @@ export function davError(status: number, body: string): NextcloudError {
     case 401:
       return error("Nextcloud rejected the app password.", "auth_failed");
     case 403:
+      if (/calendar limit reached/i.test(haystack)) {
+        return error(
+          "This account has as many calendars as Nextcloud allows (30 by default, those in the calendar trash included). Empty the calendar trash in the Calendar app, delete a calendar, or ask the administrator to raise the limit.",
+          "calendar_limit",
+        );
+      }
       return /supported-calendar-component|InvalidComponentType|component of type/i.test(haystack)
         ? error("This calendar or list does not accept this kind of item: a calendar takes events, a reminder list takes reminders.", "unsupported_list")
         : error("Nextcloud refused: this account may not change that calendar or list, or it is shared read-only.", "forbidden");
@@ -85,6 +93,10 @@ export function davError(status: number, body: string): NextcloudError {
       return error("Nextcloud rejected the iCalendar data.", "invalid_ical");
     case 423:
       return error("The item is locked in Nextcloud; try again in a moment.", "locked");
+    case 429:
+      return /calendar/i.test(haystack)
+        ? error("Nextcloud allows an account only so many new calendars in an hour (10 by default), and this account has made them. Try again in an hour, or use a calendar that exists.", "rate_limited")
+        : error("Nextcloud is limiting the requests of this account or address for a while. Wait a moment, then try again.", "rate_limited");
     case 507:
       return error("Nextcloud has no space left.", "insufficient_storage");
   }

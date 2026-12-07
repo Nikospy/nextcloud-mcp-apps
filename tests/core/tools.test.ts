@@ -6,6 +6,7 @@ import { buildEvent } from "../../src/server/nextcloud/events.js";
 import { buildTodo } from "../../src/server/nextcloud/todos.js";
 import { CORE_TOOL_NAMES, registerCoreTools } from "../../src/server/tools/core/index.js";
 import { DEFAULT_COLLECTIONS, HOME, ms, nextcloud, prop, sabre, TZ } from "./fakenc.js";
+import { makeTools } from "./harness.js";
 
 /** Saturday, 5 December 2026, ten in the morning in Warsaw. */
 const NOW = ms("2026-12-05T10:00:00+01:00");
@@ -838,6 +839,21 @@ describe("nextcloud_manage_calendar", () => {
     const calendar = await call("nextcloud_manage_calendar", { action: "create", title: "Clients" });
     expect(calendar.json).toMatchObject({ id: "clients", accepts: ["events"] });
     expect(words(calendar)).toContain('calendar="clients"');
+  });
+
+  it("says when Nextcloud's limits on calendars are reached, and what to do", async () => {
+    const nc = nextcloud();
+    const answering = (status: number, body: string) => makeTools((call) => (call.method === "MKCALENDAR" ? { status, text: body } : nc.router(call)));
+    const limited = answering(429, sabre("OCA\\DAV\\Connector\\Sabre\\Exception\\TooManyRequests", "Too many calendars created"));
+    const hourly = await limited.call("nextcloud_manage_calendar", { action: "create", title: "One more" });
+    expect(hourly.isError).toBe(true);
+    expect(hourly.json).toMatchObject({ code: "rate_limited", detail: "Too many calendars created" });
+    expect(words(hourly)).toContain("limits how many calendars an account can make in an hour");
+    const full = answering(403, sabre("Sabre\\DAV\\Exception\\Forbidden", "Calendar limit reached"));
+    const atLimit = await full.call("nextcloud_manage_calendar", { action: "create", title: "One more" });
+    expect(atLimit.json).toMatchObject({ code: "calendar_limit" });
+    expect(words(atLimit)).toContain("calendar trash");
+    expect(words(atLimit)).toContain("raise the limit");
   });
 
   it("needs a title to create, and a calendar or list to update or delete", async () => {

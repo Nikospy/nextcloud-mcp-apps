@@ -32,6 +32,9 @@ describe("davError", () => {
       [415, sabre("Sabre\\DAV\\Exception\\UnsupportedMediaType", "Validation error in iCalendar: DUE must occur after DTSTART"), "invalid_ical", "Validation error in iCalendar: DUE must occur after DTSTART"],
       [507, "", "insufficient_storage", null],
       [503, "<html>maintenance</html>", "server_error", null],
+      // Nextcloud 35 limits calendar making: 10 new calendars an hour for an account, 30 in all.
+      [429, sabre("OCA\\DAV\\Connector\\Sabre\\Exception\\TooManyRequests", "Too many calendars created"), "rate_limited", "Too many calendars created"],
+      [403, sabre("Sabre\\DAV\\Exception\\Forbidden", "Calendar limit reached"), "calendar_limit", "Calendar limit reached"],
       [418, "", "http_418", null],
     ];
     for (const [status, body, code, detail] of cases) {
@@ -53,6 +56,13 @@ describe("davError", () => {
   it("writes messages a model can act on", () => {
     expect(davError(401, "").message).toBe("Nextcloud rejected the app password.");
     expect(davError(415, "").message).toMatch(/rejected the iCalendar data/);
+    expect(davError(429, sabre("OCA\\DAV\\Connector\\Sabre\\Exception\\TooManyRequests", "Too many calendars created")).message).toBe(
+      "Nextcloud allows an account only so many new calendars in an hour (10 by default), and this account has made them. Try again in an hour, or use a calendar that exists.",
+    );
+    expect(davError(403, sabre("Sabre\\DAV\\Exception\\Forbidden", "Calendar limit reached")).message).toBe(
+      "This account has as many calendars as Nextcloud allows (30 by default, those in the calendar trash included). Empty the calendar trash in the Calendar app, delete a calendar, or ask the administrator to raise the limit.",
+    );
+    expect(davError(429, "").code).toBe("rate_limited");
   });
 });
 
