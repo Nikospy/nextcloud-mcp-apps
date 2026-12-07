@@ -30,6 +30,8 @@ export interface WaitingInput extends PageInput {
   loginUrl: string;
   username?: string;
   error?: string;
+  /** The error came from the app password form: the form is shown open, with the error in it. */
+  passwordOpen?: boolean;
   /** Where the page asks whether the sign-in is done. */
   pollUrl: string;
   /** "poll": the first page, which goes to the poll address after two seconds. "reload": the poll page, which reloads. */
@@ -59,12 +61,12 @@ label{display:grid;gap:4px;font-size:13px;color:var(--text-2)}
 input{font:inherit;color:var(--text);background:var(--field);border:1px solid var(--line);border-radius:8px;padding:10px 12px;width:100%}
 input:focus-visible,button:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 .hint{font-size:13px;color:var(--text-2)}
+.how{margin:12px 2px 0}
 .error{background:var(--danger-bg);color:var(--danger);border-radius:8px;padding:12px;font-size:13px;margin-bottom:16px}
 button,.button{font:inherit;font-weight:600;border-radius:8px;padding:11px 16px;border:1px solid transparent;cursor:pointer;text-align:center;text-decoration:none}
 .primary,.button.primary{background:var(--accent);color:var(--on-accent);flex:1;display:inline-block}
 .primary:hover{background:var(--accent-hover)}
 .quiet{background:transparent;color:var(--text-2);border-color:var(--line)}
-.hint{margin:12px 2px 0}
 .status{display:flex;align-items:center;gap:10px;margin:16px 0 0;padding:12px;border-radius:8px;background:var(--bg);font-size:13px;color:var(--text-2)}
 .status a{color:var(--text);font-weight:600}
 .dot{flex:none;width:10px;height:10px;border-radius:50%;background:var(--accent);animation:pulse 1.6s ease-in-out infinite}
@@ -105,20 +107,28 @@ function instanceField(p: PageInput, id: string): string {
   return `<label for="${id}">Nextcloud address<input id="${id}" name="instance" type="text" inputmode="url" autocomplete="url" placeholder="cloud.example.com" value="${esc(p.instance)}" required></label>`;
 }
 
-/** Cancels the connection: the client is told the user refused. */
+/**
+ * Cancels the connection: the client is told the user refused. Its own form, next to the others:
+ * a form inside a form is not allowed in HTML, and a browser drops the inner tag, so its fields
+ * would be sent with the outer one.
+ */
 function cancelButton(pendingId: string): string {
   return `<form method="post" action="authorize"><input type="hidden" name="pending" value="${esc(pendingId)}"><button class="quiet" type="submit" name="action" value="deny" formnovalidate>Cancel</button></form>`;
 }
 
-/** For users who cannot go through the sign-in flow: an app password they created in Nextcloud. */
+/**
+ * For users who cannot go through the sign-in flow: an app password they created in Nextcloud.
+ * An error of this form is shown in it, where the user looks.
+ */
 function passwordForm(p: FormInput, withInstance: boolean): string {
   return `<details${p.passwordOpen ? " open" : ""}><summary>Use an app password instead</summary>
 <form method="post" action="authorize">
 <input type="hidden" name="pending" value="${esc(p.pendingId)}"><input type="hidden" name="method" value="password">
+${p.passwordOpen && p.error ? `<p class="error" role="alert">${esc(p.error)}</p>` : ""}
 ${withInstance ? instanceField(p, "instance-p") : ""}
 <label for="username">User name<input id="username" name="username" type="text" autocomplete="username" value="${esc(p.username)}" required></label>
 <label for="app_password">App password<input id="app_password" name="app_password" type="password" autocomplete="off" required aria-describedby="app-password-hint"></label>
-<p class="hint" id="app-password-hint">Nextcloud → Settings → Security → Devices &amp; sessions → Create new app password.</p>
+<p class="hint" id="app-password-hint">Create one under Nextcloud → Settings → Security → Devices &amp; sessions. It is deleted in Nextcloud when this connection is revoked, so make a new one.</p>
 <div class="actions"><button class="primary" type="submit" name="action" value="approve">Connect with app password</button></div>
 </form></details>`;
 }
@@ -132,12 +142,12 @@ export function renderAddress(p: AddressInput): string {
     "Connect to Nextcloud",
     `<h1>Connect to Nextcloud</h1>
 ${lead(p)}
-${p.error ? `<p class="error" role="alert">${esc(p.error)}</p>` : ""}
-<form method="post" action="authorize">
+${p.error && !p.passwordOpen ? `<p class="error" role="alert">${esc(p.error)}</p>` : ""}
+<form method="post" action="authorize" id="address">
 <input type="hidden" name="pending" value="${esc(p.pendingId)}"><input type="hidden" name="action" value="flow">
 ${instanceField(p, "instance")}
-<div class="actions"><button class="primary" type="submit">Continue</button>${cancelButton(p.pendingId)}</div>
 </form>
+<div class="actions"><button class="primary" type="submit" form="address">Continue</button>${cancelButton(p.pendingId)}</div>
 ${passwordForm(p, true)}
 ${finePrint(p.clientName)}`,
   );
@@ -155,11 +165,11 @@ export function renderWaiting(p: WaitingInput): string {
     `<h1>Connect to Nextcloud</h1>
 ${lead(p)}
 ${metaRows(p.instance)}
-${p.error ? `<p class="error" role="alert">${esc(p.error)}</p>` : ""}
+${p.error && !p.passwordOpen ? `<p class="error" role="alert">${esc(p.error)}</p>` : ""}
 <div class="actions"><a class="button primary" href="${esc(p.loginUrl)}" target="_blank" rel="noopener noreferrer">Sign in with Nextcloud</a>${cancelButton(p.pendingId)}</div>
-<p class="hint" id="sign-in-hint">Nextcloud opens in a new tab. Sign in and allow access there — two-factor codes and single sign-on work as always — then come back.</p>
-<p class="status" role="status"><span class="dot" aria-hidden="true"></span><span>${first ? "This page goes on by itself once you have signed in." : `Waiting for the sign-in on ${esc(host)}…`} <a href="${esc(p.pollUrl)}">Check now</a></span></p>
-${passwordForm({ ...p, username: p.username ?? "", error: p.error ?? "", passwordOpen: Boolean(p.error && p.username) }, false)}
+<p class="hint how" id="sign-in-hint">Nextcloud opens in a new tab. Sign in and allow access there — two-factor codes and single sign-on work as always — then come back.</p>
+<p class="status" role="status"><span class="dot" aria-hidden="true"></span><span>${first ? "Once you have signed in, this page goes on by itself." : `Waiting for the sign-in on ${esc(host)}…`} <a href="${esc(p.pollUrl)}">Check now</a></span></p>
+${passwordForm({ ...p, username: p.username ?? "", error: p.error ?? "", passwordOpen: Boolean(p.passwordOpen) }, false)}
 ${finePrint(p.clientName)}`,
     first ? { url: p.pollUrl } : { reload: true },
   );

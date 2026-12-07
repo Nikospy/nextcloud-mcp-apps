@@ -138,6 +138,23 @@ function readPage(html: string) {
   };
 }
 
+/** A form of a page: how it is named, and the fields it sends when it is submitted. */
+interface Form {
+  id: string;
+  fields: string[];
+}
+
+/**
+ * The forms of a page, in order. HTML has no form inside a form: a browser drops the inner tag,
+ * and its buttons submit the outer one with the outer fields mixed in.
+ */
+function forms(html: string): Form[] {
+  return [...html.matchAll(/<form\b([^>]*)>([\s\S]*?)<\/form>/g)].map(([, open, body]) => ({
+    id: open.match(/ id="([^"]+)"/)?.[1] ?? "",
+    fields: [...body.matchAll(/<input\b[^>]*\bname="([^"]+)"[^>]*>/g)].map((m) => m[1]!),
+  }));
+}
+
 async function get(url: URL | string) {
   const r = await fetch(url, { redirect: "manual" });
   const html = await r.text();
@@ -380,6 +397,30 @@ describe("signing in", () => {
     expect(new URL(denied.location!).searchParams.get("error")).toBe("access_denied");
     // There is nothing to finish any more.
     expect((await get(pollUrl(h, first.page.pending!))).status).toBe(400);
+  });
+
+  it("keeps the forms of its pages apart: each sends the sign-in once, with what is its own", async () => {
+    const one = await startOauth();
+    const { body: client } = await register(one);
+    const waiting = await get(authorizeUrl(one, client.client_id, pkce().challenge));
+    const wrong = await postForm(`${one.base}/oauth/authorize`, { pending: waiting.page.pending!, action: "approve", method: "password", username: "alice", app_password: "nope" });
+    const any = await startOauth({ multi: true });
+    const { body: anyClient } = await register(any);
+    const address = await get(authorizeUrl(any, anyClient.client_id, pkce().challenge));
+    any.nc.up = false;
+    const refused = await postForm(`${any.base}/oauth/authorize`, { pending: address.page.pending!, action: "flow", instance: "cloud.example.com" });
+    const cancel: Form = { id: "", fields: ["pending"] };
+    const appPassword = (...before: string[]): Form => ({ id: "", fields: ["pending", "method", ...before, "username", "app_password"] });
+    const pages: [string, string, Form[]][] = [
+      ["the waiting page", waiting.html, [cancel, appPassword()]],
+      ["a wrong app password", wrong.html, [cancel, appPassword()]],
+      ["the address page", address.html, [{ id: "address", fields: ["pending", "action", "instance"] }, cancel, appPassword("instance")]],
+      ["an address that was refused", refused.html, [{ id: "address", fields: ["pending", "action", "instance"] }, cancel, appPassword("instance")]],
+    ];
+    for (const [name, html, expected] of pages) expect(forms(html), name).toEqual(expected);
+    // Continue belongs to the address form from next to it; Cancel to a form of its own.
+    expect(address.html).toContain('<button class="primary" type="submit" form="address">Continue</button>');
+    expect(refused.html).toContain('<button class="primary" type="submit" form="address">Continue</button>');
   });
 
   it("refuses what it cannot trust: unknown clients, other return addresses, missing PKCE, another resource", async () => {

@@ -430,7 +430,7 @@ export function createOAuth(opts: OAuthOptions) {
   }
 
   /** The waiting page for a sign-in in progress on Nextcloud's own page. It comes back by itself. */
-  function waitingPage(id: string, p: Pending, extra: { error?: string; username?: string } = {}, first = false): string {
+  function waitingPage(id: string, p: Pending, extra: { error?: string; username?: string; passwordOpen?: boolean } = {}, first = false): string {
     return renderWaiting({
       pendingId: id,
       fixedInstance: opts.fixedInstance,
@@ -440,6 +440,7 @@ export function createOAuth(opts: OAuthOptions) {
       redirectHost: hostOf(p.redirectUri),
       username: extra.username,
       error: extra.error,
+      passwordOpen: extra.passwordOpen,
       pollUrl: `/oauth/poll?pending=${encodeURIComponent(id)}`,
       refresh: first ? "poll" : "reload",
     });
