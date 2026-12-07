@@ -3,10 +3,10 @@
  * end, the strip grows by a week and loads what is on it, as far as the user goes. The view keeps
  * its place when a week is added on the left.
  */
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CalendarView, EventCard } from "../../shared/views";
 import { DAY_MINUTES, placeSegments, segmentOnDay } from "../lib/calendar";
-import { addDays, clock, dateRange, dayNumber, diffDays, minutesOf, monthShort, startOfWeek, weekdayShort } from "../lib/format";
+import { addDays, clock, dateRange, dayNumber, diffDays, minutesOf, monthShort, startOfWeek, weekdayOf, weekdayShort } from "../lib/format";
 import { eventRef, refKey } from "../lib/model";
 import { useStore } from "../store";
 import { Drag, EvBlock, EvChip, useDrag } from "./calendar/drag";
@@ -108,9 +108,21 @@ const isWeekend = (day: string) => [5, 6].includes((new Date(`${day}T12:00:00Z`)
 /** Whether the item with this key is the selected one. */
 const picked = (selected: ReturnType<typeof useStore>["selected"], key: string) => selected !== null && refKey(selected) === key;
 
-export function WeekGrid({ view, target, onVisibleWeek }: { view: CalendarView; target: { day: string; nonce: number } | null; onVisibleWeek: (monday: string) => void }) {
+export function WeekGrid({
+  view,
+  target,
+  hidden,
+  onVisibleWeek,
+}: {
+  view: CalendarView;
+  target: { day: string; nonce: number } | null;
+  /** Calendars the user hid with the legend. */
+  hidden: Set<string>;
+  onVisibleWeek: (monday: string) => void;
+}) {
   const store = useStore();
   const drag = useDrag();
+  const shown = useMemo(() => view.events.filter((e) => !hidden.has(e.calendarId)), [view.events, hidden]);
   const scroller = useRef<HTMLDivElement>(null);
   const anchorMonday = startOfWeek(view.anchor);
   const [range, setRange] = useState<Range>(() => ({ first: addDays(anchorMonday, -7 * WEEKS_BEFORE), last: addDays(anchorMonday, 7 * WEEKS_AFTER) }));
@@ -185,10 +197,18 @@ export function WeekGrid({ view, target, onVisibleWeek }: { view: CalendarView; 
     const el = scroller.current;
     if (!el || !weekW) return;
     if (!ready.current) {
-      // Opens on the week asked for, at the start of the working day.
       ready.current = true;
-      el.scrollLeft = (diffDays(range.first, anchorMonday) / 7) * weekW;
-      el.scrollTop = START_HOUR * HOUR_PX;
+      // Opens on the week asked for, with today in view: whole when the week fits, otherwise
+      // centred on today's day. It starts at the beginning of the working day, or, late in the
+      // day, two hours before now.
+      const weekEl = el.querySelectorAll<HTMLElement>(".cal-week")[WEEKS_BEFORE];
+      const todayColumn = weekEl?.querySelectorAll<HTMLElement>(".cal-col")[weekdayOf(view.anchor)] ?? null;
+      const aligned = (diffDays(range.first, anchorMonday) / 7) * weekW;
+      const centred = todayColumn ? todayColumn.offsetLeft + todayColumn.offsetWidth / 2 - el.clientWidth / 2 : aligned;
+      // The strip is continuous, so today may sit in the middle even if that shows part of the next week.
+      el.scrollLeft = weekW <= el.clientWidth ? aligned : Math.max(0, Math.min(centred, el.scrollWidth - el.clientWidth));
+      const nowHour = minutesOf(store.view.now) / 60;
+      el.scrollTop = (nowHour >= 20 ? nowHour - 2 : START_HOUR) * HOUR_PX;
     }
     if (shift.current) {
       el.scrollLeft += shift.current;
@@ -227,7 +247,7 @@ export function WeekGrid({ view, target, onVisibleWeek }: { view: CalendarView; 
     >
       <div className="cal-strip">
         {weeks.map((monday) => (
-          <WeekBlock key={monday} monday={monday} events={view.events} drag={drag} />
+          <WeekBlock key={monday} monday={monday} events={shown} drag={drag} />
         ))}
       </div>
     </div>

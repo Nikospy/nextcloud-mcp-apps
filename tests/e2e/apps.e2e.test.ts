@@ -4,7 +4,8 @@
  *
  *   RUN_E2E=1 NEXTCLOUD_URL=... NEXTCLOUD_USER=... NEXTCLOUD_APP_PASSWORD=... npm run test:e2e
  *
- * Needs a Nextcloud with the demo data (scripts/seed-demo.ts). It changes that data and puts it back.
+ * Needs a Nextcloud with the demo data (scripts/seed-demo.ts), made on any day: the tests read
+ * from Nextcloud on which days the demo events are. It changes that data and puts it back.
  *
  * The tests wait for the view's call to be answered before they look at Nextcloud, and never write
  * to Nextcloud while the view is writing: a Nextcloud on SQLite, as the throwaway instance is,
@@ -36,7 +37,10 @@ const nc = new NextcloudClient(process.env.NEXTCLOUD_URL ?? "", process.env.NEXT
 const UID = (name: string) => `demo-${name}@nextcloud-mcp-apps`;
 const TEAM = "demo-team";
 const today = dayIn(TZ);
+/** Monday of the week that holds today, for what "Today" goes back to. */
 const monday = startOfWeek(today);
+/** Monday of the week the demo events were seeded in, read from Nextcloud before the tests. */
+let seedMonday = "";
 const at = (day: string, time: string) => Date.parse(`${day}T${time}:00+01:00`);
 
 async function open(tool: string, args: Record<string, unknown> = {}, opts: { theme?: string; width?: number } = {}) {
@@ -127,6 +131,8 @@ describe.skipIf(!RUN)("MCP Apps views end to end", () => {
     hostServer = createServer((_req, res) => res.writeHead(200, { "content-type": "text/html" }).end(hostHtml));
     await new Promise<void>((r) => hostServer.listen(HOST_PORT, "127.0.0.1", () => r()));
     browser = await chromium.launch();
+    // The seed puts its meetings in the week it ran in: take that week from the data, not from today.
+    seedMonday = startOfWeek((await nc.getEvent(TEAM, UID("planning"))).start.slice(0, 10));
   }, 30000);
 
   afterAll(async () => {
@@ -155,13 +161,13 @@ describe.skipIf(!RUN)("MCP Apps views end to end", () => {
   }, 120000);
 
   it("calendar: dragging an event down an hour moves it in Nextcloud, with Undo", async () => {
-    const { page, frame } = await open("nextcloud_show_calendar", { date: monday });
+    const { page, frame } = await open("nextcloud_show_calendar", { date: seedMonday });
     const before = await nc.getEvent(TEAM, UID("planning"));
     try {
       // 48 pixels are an hour.
       await dragBy(page, frame, `${IN_WEEK}.cal-ev[aria-label^="Sprint planning"]`, 0, 48);
       writeOk(await answered(page, 1));
-      expect((await nc.getEvent(TEAM, UID("planning"))).start).toBe(`${monday}T11:00:00+01:00`);
+      expect((await nc.getEvent(TEAM, UID("planning"))).start).toBe(`${seedMonday}T11:00:00+01:00`);
       await frame.getByRole("button", { name: "Undo" }).click();
       writeOk(await answered(page, 2));
       expect((await nc.getEvent(TEAM, UID("planning"))).start).toBe(before.start);
@@ -173,14 +179,14 @@ describe.skipIf(!RUN)("MCP Apps views end to end", () => {
   }, 60000);
 
   it("calendar: dragging an event into the next day moves its day, keeping the time", async () => {
-    const { page, frame } = await open("nextcloud_show_calendar", { date: monday });
+    const { page, frame } = await open("nextcloud_show_calendar", { date: seedMonday });
     const selector = `${IN_WEEK}.cal-ev[aria-label^="1:1 with Ada"]`;
     const column = (await frame.locator(`${IN_WEEK}.cal-col`).nth(1).boundingBox())!;
     const before = await nc.getEvent(TEAM, UID("one-on-one"));
     try {
       await dragBy(page, frame, selector, column.width, 0);
       writeOk(await answered(page, 1));
-      expect((await nc.getEvent(TEAM, UID("one-on-one"))).start).toBe(`${addDays(monday, 2)}T${before.start.slice(11)}`);
+      expect((await nc.getEvent(TEAM, UID("one-on-one"))).start).toBe(`${addDays(seedMonday, 2)}T${before.start.slice(11)}`);
     } finally {
       await settled(page);
       await restore(UID("one-on-one"), Date.parse(before.start), Date.parse(before.end));
@@ -189,36 +195,36 @@ describe.skipIf(!RUN)("MCP Apps views end to end", () => {
   }, 60000);
 
   it("calendar: one happening of a repeating event is moved on its own", async () => {
-    const { page, frame } = await open("nextcloud_show_calendar", { date: monday });
+    const { page, frame } = await open("nextcloud_show_calendar", { date: seedMonday });
     // Monday's standup is the first happening of the series, in the week asked for.
-    const occurrence = `${monday}T09:15:00+01:00`;
+    const occurrence = `${seedMonday}T09:15:00+01:00`;
     await dragBy(page, frame, `${IN_WEEK}.cal-ev[aria-label^="Team standup"]`, 0, 24);
     writeOk(await answered(page, 1));
     expect(await callArgs(page, 0)).toMatchObject({ uid: UID("standup"), occurrence });
-    const week = () => nc.listEvents({ from: at(monday, "00"), to: at(addDays(monday, 7), "00") }, [TEAM]);
+    const week = () => nc.listEvents({ from: at(seedMonday, "00"), to: at(addDays(seedMonday, 7), "00") }, [TEAM]);
     const standups = (await (await week()).occurrences.filter((o) => o.uid === UID("standup")).map((o) => o.start)).sort();
     // Monday's is half an hour later; the other happenings are where they were.
-    expect(standups).toEqual([`${monday}T09:45:00+01:00`, `${addDays(monday, 2)}T09:15:00+01:00`, `${addDays(monday, 4)}T09:15:00+01:00`].sort());
+    expect(standups).toEqual([`${seedMonday}T09:45:00+01:00`, `${addDays(seedMonday, 2)}T09:15:00+01:00`, `${addDays(seedMonday, 4)}T09:15:00+01:00`].sort());
     // Back: the happening put on its old time.
-    await nc.updateEvent(TEAM, UID("standup"), { start: { ms: at(monday, "09:15") } }, occurrence);
-    expect((await (await week()).occurrences.filter((o) => o.uid === UID("standup")).map((o) => o.start)).sort()).toEqual([`${monday}T09:15:00+01:00`, `${addDays(monday, 2)}T09:15:00+01:00`, `${addDays(monday, 4)}T09:15:00+01:00`].sort());
+    await nc.updateEvent(TEAM, UID("standup"), { start: { ms: at(seedMonday, "09:15") } }, occurrence);
+    expect((await (await week()).occurrences.filter((o) => o.uid === UID("standup")).map((o) => o.start)).sort()).toEqual([`${seedMonday}T09:15:00+01:00`, `${addDays(seedMonday, 2)}T09:15:00+01:00`, `${addDays(seedMonday, 4)}T09:15:00+01:00`].sort());
     await page.close();
   }, 60000);
 
   it("calendar: the keyboard moves an event by a quarter of an hour, Shift and arrows change the end", async () => {
-    const { page, frame } = await open("nextcloud_show_calendar", { date: monday });
+    const { page, frame } = await open("nextcloud_show_calendar", { date: seedMonday });
     const block = () => frame.locator(`${IN_WEEK}.cal-ev[aria-label^="Sprint planning"]`);
     const before = await nc.getEvent(TEAM, UID("planning"));
     try {
       await block().focus();
       await page.keyboard.press("ArrowDown");
       writeOk(await answered(page, 1));
-      expect((await nc.getEvent(TEAM, UID("planning"))).start).toBe(`${monday}T10:15:00+01:00`);
+      expect((await nc.getEvent(TEAM, UID("planning"))).start).toBe(`${seedMonday}T10:15:00+01:00`);
       // The end moved with the start; Shift and up now take a quarter of an hour off it.
       await block().focus();
       await page.keyboard.press("Shift+ArrowUp");
       writeOk(await answered(page, 2));
-      expect((await nc.getEvent(TEAM, UID("planning"))).end).toBe(`${monday}T11:30:00+01:00`);
+      expect((await nc.getEvent(TEAM, UID("planning"))).end).toBe(`${seedMonday}T11:30:00+01:00`);
     } finally {
       await settled(page);
       await restore(UID("planning"), Date.parse(before.start), Date.parse(before.end));
@@ -236,8 +242,30 @@ describe.skipIf(!RUN)("MCP Apps views end to end", () => {
     await page.close();
   }, 60000);
 
+  it("calendar: opens with today's day in view, on a phone and on a desktop", async () => {
+    for (const width of [390, 1100]) {
+      const { page, frame } = await open("nextcloud_show_calendar", {}, { width });
+      const cal = (await frame.locator(".cal").boundingBox())!;
+      const gutter = (await frame.locator(".cal-gutter").first().boundingBox())!;
+      const today = (await frame.locator(`${IN_WEEK}.cal-col.is-today`).boundingBox())!;
+      // Right of the gutter of hours, and not past the right edge.
+      expect(today.x, `width ${width}: today starts past the gutter`).toBeGreaterThanOrEqual(cal.x + gutter.width - 1);
+      expect(today.x + today.width, `width ${width}: today ends inside the view`).toBeLessThanOrEqual(cal.x + cal.width + 1);
+      // Every calendar is named in the legend, in its color.
+      const legend = frame.locator(".cal-legend");
+      await expect.poll(() => legend.locator(".cal-legend-item").count()).toBeGreaterThanOrEqual(2);
+      // Hiding a calendar takes its events off the grid; showing it brings them back.
+      const standups = () => frame.locator(`${IN_WEEK} .cal-ev[aria-label^="Team standup"]`).count();
+      await legend.locator(".cal-legend-item", { hasText: "Demo: Team" }).click();
+      await expect.poll(standups).toBe(0);
+      await legend.locator(".cal-legend-item", { hasText: "Demo: Team" }).click();
+      await expect.poll(standups).toBeGreaterThan(0);
+      await page.close();
+    }
+  }, 60000);
+
   it("calendar: the week scrolls on through the weeks and grows at both edges", async () => {
-    const { page, frame } = await open("nextcloud_show_calendar", { width: 390 });
+    const { page, frame } = await open("nextcloud_show_calendar", { date: seedMonday, width: 390 });
     const cal = frame.locator(".cal");
     const size = () => cal.evaluate((el) => ({ sw: el.scrollWidth, cw: el.clientWidth, sl: el.scrollLeft }));
     const first = await size();
@@ -249,7 +277,7 @@ describe.skipIf(!RUN)("MCP Apps views end to end", () => {
       await page.waitForTimeout(350);
     }
     writeOk(await answered(page, 1));
-    expect(await callArgs(page, 0)).toMatchObject({ from: addDays(monday, 49), to: addDays(monday, 55) });
+    expect(await callArgs(page, 0)).toMatchObject({ from: addDays(seedMonday, 49), to: addDays(seedMonday, 55) });
     await expect.poll(async () => (await size()).sw).toBeGreaterThan(first.sw);
     const grown = await size();
     await cal.evaluate((el) => el.scrollTo({ left: 0 }));
@@ -268,6 +296,7 @@ describe.skipIf(!RUN)("MCP Apps views end to end", () => {
     await poll(async () => title()).toBe(`Week of ${range(addDays(monday, 35), addDays(monday, 41))}`);
     await frame.getByRole("button", { name: "Today" }).click();
     await poll(async () => title()).toBe(`Week of ${range(monday, addDays(monday, 6))}`);
+    // The month of the week in view, not of the day the view was opened with.
     await frame.getByRole("button", { name: "Month" }).click();
     await frame.locator(".cal-month").waitFor();
     const monthName = (first: string) => new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${first}T12:00:00Z`));
@@ -314,12 +343,14 @@ describe.skipIf(!RUN)("MCP Apps views end to end", () => {
   }, 60000);
 
   it("detail: changing the place of an event saves it to Nextcloud", async () => {
-    // The event the seed puts on today, whichever day of the week it is.
-    const weekend = [5, 6].includes((new Date(`${today}T12:00:00Z`).getUTCDay() + 6) % 7);
-    const [title, name, placeBefore] = weekend ? ["Brunch with Nina", "brunch", "Café Central"] : ["Dentist", "dentist", "Clinic"];
-    const { page, frame } = await open("nextcloud_show_agenda");
+    // The appointment the seed puts on the day it ran: a brunch on a weekend day, a dentist otherwise.
+    // Whichever exists is found through Nextcloud, so this holds whenever the seed was made.
+    const exists = async (name: string) => nc.getEvent(TEAM, UID(name)).then(() => true, () => false);
+    const [title, name, placeBefore] = (await exists("brunch")) ? ["Brunch with Nina", "brunch", "Café Central"] : ["Dentist", "dentist", "Clinic"];
+    const day = (await nc.getEvent(TEAM, UID(name))).start.slice(0, 10);
+    const { page, frame } = await open("nextcloud_show_calendar", { date: day });
     try {
-      await frame.locator(".row", { hasText: title }).locator(".row-main").click();
+      await frame.locator(`${IN_WEEK}.cal-ev[aria-label^="${title}"]`).click();
       await frame.locator(".detail").waitFor();
       const place = frame.locator(".detail").getByLabel("Location");
       await place.fill("Trattoria");
@@ -346,7 +377,7 @@ describe.skipIf(!RUN)("MCP Apps views end to end", () => {
   }, 60000);
 
   it("app tools: the model can highlight and open items, and drive the view (WebMCP bridge)", async () => {
-    const { page, frame } = await open("nextcloud_show_calendar", { mode: "month" });
+    const { page, frame } = await open("nextcloud_show_calendar", { mode: "month", date: seedMonday });
     const call = (p: Page, name: string, args: Record<string, unknown>) =>
       p.evaluate(
         async ([n, a]) => JSON.stringify(await window.__host.bridge!.callTool({ name: n, arguments: a })),
@@ -374,7 +405,10 @@ describe.skipIf(!RUN)("MCP Apps views end to end", () => {
   it("a view of a calendar nobody may write to opens all the same", async () => {
     const { page, frame } = await open("nextcloud_show_calendar", { calendar: "contact_birthdays" });
     await frame.locator(".cal-week").first().waitFor();
-    expect(squish((await frame.locator(".head-context").textContent()) ?? "")).toContain(" birthdays");
+    // The legend names that calendar alone: the view was asked for one.
+    const legend = frame.locator(".cal-legend .cal-legend-item");
+    expect(await legend.count()).toBe(1);
+    expect(await legend.textContent()).toContain("Contact birthdays");
     await page.close();
   }, 60000);
 });

@@ -18,14 +18,15 @@ const FIT = 4;
 
 const isWeekend = (day: string) => [5, 6].includes((new Date(`${day}T12:00:00Z`).getUTCDay() + 6) % 7);
 
-export function MonthGrid({ view }: { view: CalendarView }) {
+export function MonthGrid({ view, hidden }: { view: CalendarView; hidden: Set<string> }) {
   const store = useStore();
   const drag = useDrag();
   const [expanded, setExpanded] = useState<string | null>(null);
   const month = view.anchor.slice(0, 7);
   const today = view.today;
   const days = Array.from({ length: DAYS }, (_, i) => addDays(startOfWeek(`${month}-01`), i));
-  const byKey = new Map(view.events.map((e) => [e.key, e]));
+  // Calendars the user hid with the legend are not drawn.
+  const byKey = new Map(view.events.filter((e) => !hidden.has(e.calendarId)).map((e) => [e.key, e]));
 
   return (
     <div className="cal-month" aria-label="Month view. Events can be dragged to another day.">
