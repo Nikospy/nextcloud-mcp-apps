@@ -29,7 +29,7 @@ Environment:
   NEXTCLOUD_USER           User name of the shared account (required for stdio)
   NEXTCLOUD_APP_PASSWORD   App password of the shared account (required for stdio)
   TIMEZONE                 IANA zone for "today" and date-only input (default: system)
-  MCP_AUTH_TOKEN           Bearer token required by the HTTP transport (API_TOKEN, the previous
+  MCP_AUTH_TOKEN           Bearer token for the shared account over HTTP (API_TOKEN, the previous
                            server's name for it, is accepted too; /mcp/streamable is an alias of /mcp)
   HOST, PORT               HTTP bind address (default 127.0.0.1:3000)
   ALLOWED_HOSTS            Comma-separated Host header allow-list for HTTP
@@ -51,6 +51,8 @@ Environment:
   // The shared account (stdio, or HTTP with MCP_AUTH_TOKEN). With OAuth each user brings their own.
   const client = new NextcloudClient(config.nextcloudUrl, config.nextcloudUser, config.nextcloudAppPassword);
   const ctx = config.nextcloudUrl && config.nextcloudUser && config.nextcloudAppPassword ? { client, config } : undefined;
+  // With sign-in on and no shared account, a token has nothing behind it: users sign in instead.
+  if (http && config.authToken && !ctx) logger.warn("MCP_AUTH_TOKEN is set, but there is no shared account (NEXTCLOUD_USER and NEXTCLOUD_APP_PASSWORD): the token lets nobody in.");
 
   if (http) {
     await startHttp(config, ctx);
