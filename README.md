@@ -239,3 +239,7 @@ resource by Vite).
 ## License
 
 MIT
+
+<a href="https://glama.ai/mcp/servers/Nikospy/nextcloud-mcp-apps">
+  <img src="https://glama.ai/mcp/servers/Nikospy/nextcloud-mcp-apps/badges/score.svg" alt="nextcloud-mcp-apps MCP server score badge" height="20">
+</a>
