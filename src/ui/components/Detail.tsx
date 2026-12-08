@@ -5,7 +5,7 @@
  */
 import { useEffect, useId, useRef, useState, type ChangeEvent as ReactChangeEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import type { EventCard, ReminderCard } from "../../shared/views";
-import { isDay, timeOf } from "../lib/format";
+import { isDay, shortDay, timeOf } from "../lib/format";
 import { findItem } from "../lib/model";
 import { useVisibleRect } from "../lib/visible";
 import { useStore, type EventChange, type ReminderChange } from "../store";
@@ -85,7 +85,7 @@ function EventDetail({ event }: { event: EventCard }) {
   const update = (change: EventChange) => void store.updateEvent(event, change);
   const locked = !event.writable;
   const allDay = event.allDay;
-  const when = (value: string) => (allDay ? value : `${timeOf(value)} on ${value.slice(0, 10)}`);
+  const when = (value: string) => (allDay ? value : `${timeOf(value)} on ${shortDay(value.slice(0, 10))}`);
   return (
     <>
       <div className="detail-head">

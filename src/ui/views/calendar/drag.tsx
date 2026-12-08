@@ -3,50 +3,61 @@
  * event takes on a grid: a block in the hours of a day, and a chip for a whole day or a month
  * cell. The change is made in Nextcloud once the drag ends; while it lasts a draft is drawn.
  */
-import { useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import type { EventCard } from "../../../shared/views";
 import { DAY_MINUTES, dragged, lengthMinutes, shiftDays, snapMinutes, type Placed } from "../../lib/calendar";
-import { diffDays, minutesOf, timeOf } from "../../lib/format";
+import { diffDays, minutesOf, shortDay, timeOf } from "../../lib/format";
 import { eventRef } from "../../lib/model";
 import { useStore } from "../../store";
-
 interface Draft {
   key: string;
   start: string;
   end: string;
 }
-
 /** What lies under the pointer: a day, and in the hours of a day also the minute and the scale. */
 function targetAt(x: number, y: number): { day: string; timed?: { pxPerMinute: number } } | null {
-  const cell = (document.elementFromPoint(x, y) as HTMLElement | null)?.closest<HTMLElement>("[data-day]");
+  const hit = document.elementFromPoint(x, y) as HTMLElement | null;
+  let cell = hit?.closest<HTMLElement>("[data-day]");
   if (!cell?.dataset.day) return null;
-  if (cell.dataset.timed === undefined) return { day: cell.dataset.day };
-  return { day: cell.dataset.day, timed: { pxPerMinute: cell.getBoundingClientRect().height / DAY_MINUTES } };
+  // An event lies under the pointer (the one being dragged, or one it is drawn beside), and events can reach
+  // past the edge of their column: the hit then gives the day the event belongs to, not the one it lies in.
+  // The day is taken from the column of the same row that lies under the pointer.
+  if (hit?.closest(".cal-ev")) {
+    const over = (Array.from(cell.parentElement?.children ?? []) as HTMLElement[]).find((c) => {
+      const r = c.getBoundingClientRect();
+      return x >= r.left && x < r.right;
+    });
+    if (over?.dataset.day) cell = over;
+  }
+  const day = cell.dataset.day;
+  if (!day) return null;
+  if (cell.dataset.timed === undefined) return { day };
+  return { day, timed: { pxPerMinute: cell.getBoundingClientRect().height / DAY_MINUTES } };
 }
-
 /** Which way the arrow keys move an event: by minutes (the hours of a day), by days (a week's whole-day row), or by days and weeks (a month). */
 export type KeyStep = "minutes" | "days" | "month";
-
 /** What the toast says of a change: where the event went, or when it ends now if only the end moved. */
 function changeText(event: EventCard, moved: EventCard): string {
-  if (moved.start !== event.start) return moved.allDay ? `Moved to ${moved.start}` : `Moved to ${timeOf(moved.start)} on ${moved.start.slice(0, 10)}`;
-  return `Now ends ${moved.allDay ? moved.end : `${timeOf(moved.end)} on ${moved.end.slice(0, 10)}`}`;
+  if (moved.start !== event.start) return moved.allDay ? `Moved to ${moved.start}` : `Moved to ${timeOf(moved.start)} on ${shortDay(moved.start.slice(0, 10))}`;
+  return `Now ends ${moved.allDay ? moved.end : `${timeOf(moved.end)} on ${shortDay(moved.end.slice(0, 10))}`}`;
 }
-
 export function useDrag() {
   const store = useStore();
   const [draft, setDraft] = useState<Draft | null>(null);
   const drag = useRef<{ event: EventCard; mode: "move" | "end"; x: number; y: number; draft: Draft | null } | null>(null);
   const keyTimer = useRef<number | undefined>(undefined);
-
   const onDown = (e: ReactPointerEvent<HTMLElement>, event: EventCard, mode: "move" | "end") => {
     if (e.button !== 0 || !event.writable) return;
     e.stopPropagation();
     e.currentTarget.setPointerCapture(e.pointerId);
     drag.current = { event, mode, x: e.clientX, y: e.clientY, draft: null };
+    // The grid is followed from the window, not from the event: while the drag lasts the event is redrawn
+    // where the pointer is going, and over an empty hour there is no event under the pointer at all.
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
   };
-
-  const onMove = (e: ReactPointerEvent<HTMLElement>) => {
+  const onMove = (e: PointerEvent) => {
     const d = drag.current;
     if (!d) return;
     const target = targetAt(e.clientX, e.clientY);
@@ -70,13 +81,14 @@ export function useDrag() {
     d.draft = next;
     setDraft(next);
   };
-
   const commit = (event: EventCard, next: Draft) => {
     if (next.start === event.start && next.end === event.end) return;
     void store.moveEvent(event, next.start, next.end, (moved) => changeText(event, moved));
   };
-
   const onUp = () => {
+    window.removeEventListener("pointermove", onMove);
+    window.removeEventListener("pointerup", onUp);
+    window.removeEventListener("pointercancel", onUp);
     const d = drag.current;
     drag.current = null;
     setDraft(null);
@@ -85,7 +97,6 @@ export function useDrag() {
     if (!d.draft) store.select(eventRef(d.event.key));
     else commit(d.event, d.draft);
   };
-
   const onKey = (e: ReactKeyboardEvent<HTMLElement>, event: EventCard, step: KeyStep) => {
     if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
@@ -119,11 +130,14 @@ export function useDrag() {
       setDraft(null);
     }, 450);
   };
-
   /** The event as it is drawn while it is being dragged: at the place of the draft. */
   const shown = (event: EventCard): EventCard => (draft?.key === event.key ? { ...event, ...draft } : event);
   const isDrafted = (event: EventCard) => draft?.key === event.key;
-
+  useEffect(() => () => {
+    window.removeEventListener("pointermove", onMove);
+    window.removeEventListener("pointerup", onUp);
+    window.removeEventListener("pointercancel", onUp);
+  }, []);
   return {
     draft,
     shown,
@@ -135,11 +149,8 @@ export function useDrag() {
     select: (event: EventCard) => store.select(eventRef(event.key)),
   };
 }
-
 export type Drag = ReturnType<typeof useDrag>;
-
 const colorOf = (event: EventCard) => ({ ["--ev" as string]: event.calendarColor ?? "var(--text-3)" }) as CSSProperties;
-
 /** An event in the hours of a day: a block from its start to its end, in its lane. */
 export function EvBlock({ event, placed, drag, selected, highlighted }: { event: EventCard; placed: Placed; drag: Drag; selected: boolean; highlighted: boolean }) {
   const style: CSSProperties = {
@@ -163,8 +174,6 @@ export function EvBlock({ event, placed, drag, selected, highlighted }: { event:
       tabIndex={0}
       aria-label={`${event.title}, ${timeOf(event.start)} to ${timeOf(event.end)}${event.repeats ? ", repeats" : ""}${event.writable ? ". Arrow keys move it, Shift and arrows change the end" : ""}.`}
       onPointerDown={(e) => drag.onDown(e, event, "move")}
-      onPointerMove={drag.onMove}
-      onPointerUp={drag.onUp}
       onKeyDown={(e) => drag.onKey(e, event, "minutes")}
       onClick={event.writable ? undefined : () => drag.select(event)}
     >
@@ -178,7 +187,6 @@ export function EvBlock({ event, placed, drag, selected, highlighted }: { event:
     </div>
   );
 }
-
 /** An event as a chip: for a whole day in the week view, and for every event in a month cell. */
 export function EvChip({ event, timed, drag, selected, highlighted, step }: { event: EventCard; timed: boolean; drag: Drag; selected: boolean; highlighted: boolean; step: KeyStep }) {
   const cls = ["cal-chip", !event.writable && "is-locked", selected && "is-selected", highlighted && "is-highlight", event.status === "CANCELLED" && "is-cancelled"]
@@ -193,8 +201,6 @@ export function EvChip({ event, timed, drag, selected, highlighted, step }: { ev
       tabIndex={0}
       aria-label={`${event.title}${timed ? `, ${timeOf(event.start)}` : ", all day"}${event.repeats ? ", repeats" : ""}${event.writable ? ". Arrow keys move it" : ""}.`}
       onPointerDown={(e) => drag.onDown(e, event, "move")}
-      onPointerMove={drag.onMove}
-      onPointerUp={drag.onUp}
       onKeyDown={(e) => drag.onKey(e, event, step)}
       onClick={event.writable ? undefined : () => drag.select(event)}
     >
