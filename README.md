@@ -5,6 +5,8 @@ return JSON. When you ask Claude or ChatGPT about your day, it can answer with a
 in the chat: an agenda, a week or month calendar you can drag events on, and your reminders, ready
 to tick off.
 
+![Week calendar, a meeting dragged to another day](docs/screenshots/calendar-drag.gif)
+
 ![Agenda](docs/screenshots/agenda.png)
 
 | Calendar, week | Calendar, month |
@@ -12,6 +14,14 @@ to tick off.
 | ![Week](docs/screenshots/calendar.png) | ![Month](docs/screenshots/month.png) |
 
 ![Reminders](docs/screenshots/reminders.png)
+
+## Why this one
+
+- **The chat gets a UI, not a JSON dump.** Agenda, week and month calendar, reminders — rendered as [MCP Apps](https://modelcontextprotocol.io/extensions/apps) in Claude, ChatGPT and VS Code; a drag or a tick is written straight to Nextcloud, with Undo.
+- **Sign-in is Nextcloud's own.** Login Flow v2: the password never reaches this server, 2FA and SSO just work, and revoking access deletes the app password it created.
+- **What CalDAV keeps, it shows.** Events and Tasks to-dos read over CalDAV, in the user's timezone; a repeating event keeps its hour across summer time.
+- **Two modes.** One Nextcloud for a team or family, or any address for a public server (private networks refused by default) — plus a plain shared-token mode.
+- **Tested like production.** 238 tests: unit, live integration against a real Nextcloud, the whole sign-in flow in a browser, and the views end to end in a real MCP Apps host.
 
 ## What you get
 
@@ -71,7 +81,7 @@ from the toast. The calendar asks the server for more weeks through an app-only 
 ### Locally over stdio (Claude Desktop, Claude Code, Cursor, VS Code)
 
 ```bash
-git clone https://github.com/<you>/nextcloud-mcp-apps.git
+git clone https://github.com/Nikospy/nextcloud-mcp-apps.git
 cd nextcloud-mcp-apps
 npm ci && npm run build
 ```
